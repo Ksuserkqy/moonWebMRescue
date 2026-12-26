@@ -87,7 +87,7 @@ fn parse_group(
         guard alpha_block(b, item, video, last_ms) is Some(pair) else {
           return reject("invalid_alpha_block")
         }
-        pair
+        (pair.0, pair.1)
       }
       _ => return reject("invalid_block")
     }
