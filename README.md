@@ -12,7 +12,7 @@
 node tools/build-demo.mjs
 ```
 
-打开 `_build/webmrescue.html`，无需启动服务器。默认缺少 7 号分片。播放两段结果，点击 8 号、0 号和「恢复全部」，预期依次保留 86、0、110 帧。点击「查看报告」检查来源，点击片段旁的下载图标保存 WebM。可在「打开录屏」中选取自己的单文件。页面使用和 CLI 相同的 MoonBit 库，不上传视频。详见[工作台说明](web/PRODUCT.md)。
+打开 `_build/webmrescue.html`，无需启动服务器。默认缺少 7 号分片。播放两段结果，点击 8 号，保留帧数变为 86。勾选「保留断点前的完整帧」，观察结果增至 94 帧。点击 0 号和「恢复全部」，预期依次保留 0 和 110 帧。点击「查看报告」检查来源，点击片段旁的下载图标保存 WebM。可在「打开录屏」中选取自己的单文件。页面使用和 CLI 相同的 MoonBit 库，不上传视频。详见[工作台说明](web/PRODUCT.md)。
 
 ![帆船实录移除 7 号分片后保留两段共 98 帧的离线预览](docs/preview.png)
 
@@ -90,7 +90,7 @@ node --test tools/cli.test.mjs
 python3 tools/verify.py
 ```
 
-需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）和 ffprobe。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、20 帧基准对照及 54 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入的报告与文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
+需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）和 ffprobe。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、20 帧基准对照及 54 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
 
 ## 导出并复核
 

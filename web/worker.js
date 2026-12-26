@@ -10,7 +10,7 @@ self.onmessage = ({ data }) => {
     }
     if (action === "load" || action === "simulate") {
       const parts = chunks.map((bytes, i) => i === index ? new Uint8Array() : bytes);
-      const report = JSON.parse(webmRescue.inspect(parts, base));
+      const report = JSON.parse(webmRescue.inspect(parts, base, data.keepPrefix));
       self.postMessage({ id, report });
     } else if (action === "output") {
       const bytes = webmRescue.materialize(index);

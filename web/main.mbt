@@ -2,7 +2,7 @@
 /// Pass an array of Uint8Arrays to the same library used by the CLI. Keep
 /// validated media in the worker; only the requested output crosses back.
 extern "js" fn register(
-  inspect : (FixedArray[Bytes], Int32) -> String,
+  inspect : (FixedArray[Bytes], Int32, Bool) -> String,
   materialize : (Int32) -> Bytes,
 ) -> Unit =
   #| (inspect, materialize) => { globalThis.webmRescue = { inspect, materialize }; }
@@ -11,8 +11,12 @@ extern "js" fn register(
 fn main {
   let mut current : @rescue.Recovery? = None
   register(
-    fn(raw, base) {
-      let plan = @rescue.recover(Array::from_fixed_array(raw), base~)
+    fn(raw, base, keep_prefix) {
+      let plan = @rescue.recover(
+        Array::from_fixed_array(raw),
+        base~,
+        keep_prefix~,
+      )
       current = Some(plan)
       @json.to_json(plan.report).stringify()
     },
