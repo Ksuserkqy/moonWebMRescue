@@ -52,7 +52,13 @@ test "bound output count and repeated initialization bytes before materializatio
     data.write_bytesview(item[:])
   }
   let media = data.to_bytes()
-  assert_eq(recover([head + media]).report.segments.length(), 1024)
+  let largest = recover([head + media])
+  assert_eq(largest.report.segments.length(), 1024)
+  let archive = largest.zip_parts(b"{}").unwrap()
+  assert_eq(archive.length(), 3 * 1024 + 3)
+  let directory = archive[archive.length() - 1]
+  assert_true(directory.length() > 65535)
+  assert_true(directory[directory.length() - 22:].has_prefix(b"PK\x05\x06"))
   limited([head + media + finite(b"\xe7\x82\x04\x00" + key)], "output_limit")
   let padded = b"\x1a\x45\xdf\xa3\x21\x00\x0b\x42\x82\x84webm\xec\x21\x00\x00" +
     Bytes::make(65536, 0) +

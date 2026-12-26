@@ -24,6 +24,12 @@ let first : Bytes? = plan.output(0)
 
 若通过 FFI 处理视图，只能读取 `[view.start_offset(), view.start_offset() + view.length())`。底层 `view.data()` 可能还含被跳过的内容或其他片段，不能整块发送、改写或转移所有权。CLI 分两次写入同一独占文件。浏览器在 Worker 中用这两个范围构建 Blob。保留视图会延长底层录屏的内存寿命。需要单块独立字节时继续用 `output`。
 
+### 将输出写入同一份 ZIP
+
+`plan.zip_parts(report_json)` 返回有序的只读视图数组。按各自范围顺序写入同一文件，即可获得包含所有片段与报告的 ZIP。它只分配目录与记录头，复用重建头、媒体和报告的字节。进入接口的 `report_json` 是宿主提供的非空 UTF-8 JSON，按原样保存，调用方负责内容和隐私。没有可导出片段、报告为空或超过 32 MiB 时返回 `None`。
+
+[实现](../rescue/archive.mbt)遵循 [PKWARE APPNOTE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) 的 4.3.7、4.3.12 和 4.3.16 节，固定文件名与时间，使用 Store 和 CRC-32。每个片段的校验覆盖重建头和媒体两个范围。CRC 只用于容器校验。录屏的完整性仍依赖录制时的可信摘要。
+
 ### 在代码中定位一帧的原始字节
 
 [可运行示例](../examples/trace/)仅依赖纯 MoonBit 库。构建时嵌入四份实际存在的公开分片，运行时没有文件读写。

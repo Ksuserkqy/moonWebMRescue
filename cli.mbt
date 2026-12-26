@@ -8,6 +8,7 @@ priv enum Input {
 priv struct Options {
   trace_ms : Int32?
   checksums : Bool
+  zip : Bool
   keep_prefix : Bool
   input : Input
   output : String?
@@ -39,7 +40,8 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
         trace_ms = Some(ms)
         i += 1
       }
-      "--json" | "--keep-prefix" | "--print-checksummed-manifest" => ()
+      "--json" | "--keep-prefix" | "--print-checksummed-manifest" | "--zip" =>
+        ()
       "--manifest" | "--input" | "--out-dir" => {
         guard i + 1 < args.length() &&
           !args[i + 1].is_empty() &&
@@ -66,7 +68,10 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
     }
     i += 1
   }
-  guard export_files || output is None else { return Err("export_required") }
+  let zip = args.contains("--zip")
+  guard export_files || (output is None && !zip) else {
+    return Err("export_required")
+  }
   let checksums = args.contains("--print-checksummed-manifest")
   if checksums &&
     (
@@ -81,6 +86,7 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
   Ok({
     trace_ms,
     checksums,
+    zip,
     keep_prefix: args.contains("--keep-prefix"),
     input: input.unwrap_or(Manifest("fixtures/capture.json")),
     output: if export_files {
@@ -97,7 +103,7 @@ fn help() -> Unit {
     #|WebMRescue · VP8 录屏恢复，支持部分 Chrome VP8 + Opus 录制
     #|
     #|moon run . -- [--manifest capture.json | --input clip.webm] [--json] [--keep-prefix]
-    #|              [--trace-ms N] [--export [--out-dir DIR]]
+    #|              [--trace-ms N] [--export [--zip] [--out-dir DIR]]
     #|
     #|moon run . -- --manifest capture.json --print-checksummed-manifest
     #|
@@ -109,6 +115,7 @@ fn help() -> Unit {
     #|--trace-ms  按非负整数毫秒定位原始视频帧的分片与字节范围，缺口返回空。
     #|--json      只输出 JSON 报告（不含本地路径或视频内容）。
     #|--export    导出 recovered-1.webm 等文件，遇到重名停止。
+    #|--zip       配合 --export，只写 webmrescue.zip，包含各段视频和 JSON 报告。
     #|--out-dir   指定导出目录，默认是当前工作目录。
     #|--help      显示帮助。
     #|

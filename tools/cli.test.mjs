@@ -69,7 +69,8 @@ test("a media write failure rolls back this batch, including the partial header"
   const dir = sandbox(t);
   mkdirSync(join(dir, "out"));
   writeFileSync(join(dir, "out/keep.txt"), "existing");
-  // The CLI writes header, media, header, media. Only affect this child.
+  // Fail after writing the second header or the first ZIP member.
+  // Only affect this child.
   writeFileSync(join(dir, "fail.cjs"), `
     const fs = require("node:fs");
     const write = fs.writeFileSync;
@@ -79,15 +80,33 @@ test("a media write failure rolls back this batch, including the partial header"
       return write(fd, ...args);
     };
   `);
-  const result = spawnSync(process.execPath,
-    ["--require", "./fail.cjs", cli, "--json", ...manifest, "--export", "--out-dir", "out"],
-    {cwd: dir, encoding: "utf8"});
-  assert.equal(result.status, 4, result.stderr || result.stdout);
-  const data = JSON.parse(result.stdout);
-  assert.equal(data.exported, 0);
-  assert.equal(data.error, "write_failed");
-  assert.deepEqual(readdirSync(join(dir, "out")), ["keep.txt"]);
+  for (const args of [[], ["--zip"]]) {
+    const result = spawnSync(process.execPath, ["--require", "./fail.cjs", cli,
+      "--json", ...manifest, "--export", "--out-dir", "out", ...args], {cwd: dir, encoding: "utf8"});
+    assert.equal(result.status, 4, result.stderr || result.stdout);
+    const data = JSON.parse(result.stdout);
+    assert.equal(data.exported, 0);
+    assert.equal(data.error, "write_failed");
+    assert.deepEqual(readdirSync(join(dir, "out")), ["keep.txt"]);
+  }
   assert.equal(readFileSync(join(dir, "out/keep.txt"), "utf8"), "existing");
+});
+
+test("ZIP needs export, usable media and a new destination", t => {
+  const dir = sandbox(t);
+  const name = join(dir, "webmrescue.zip");
+  assert.equal(run(dir, 2, ...manifest, "--zip").error, "export_required");
+  assert.ok(!existsSync(name));
+  writeFileSync(name, "do not replace");
+  const flags = [...manifest, "--export", "--zip"];
+  assert.equal(run(dir, 4, ...flags).error, "output_exists");
+  assert.equal(readFileSync(name, "utf8"), "do not replace");
+  symlinkSync(name, join(dir, "parts/webmrescue.zip"));
+  assert.equal(run(dir, 4, ...flags, "--out-dir", "parts").error, "output_exists");
+  assert.equal(readFileSync(name, "utf8"), "do not replace");
+  writeFileSync(join(dir, "parts/cam-41.part"), "");
+  assert.equal(run(dir, 3, ...flags, "--out-dir", "empty").error, "missing_header");
+  assert.ok(!existsSync(join(dir, "empty")));
 });
 
 test("invalid or incomplete input cannot trigger any export", t => {

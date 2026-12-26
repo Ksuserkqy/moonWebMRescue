@@ -108,15 +108,17 @@ fn read_capture(input : Input) -> Result[Capture, String] {
 extern "js" fn write_outputs(
   dir : String,
   count : Int32,
+  zip : Bool,
   produce : (Int32, (Bytes, Int32, Int32) -> Unit) -> Unit,
 ) -> String =
-  #| (dir, count, produce) => {
+  #| (dir, count, zip, produce) => {
   #|   const fs = process.getBuiltinModule("fs");
   #|   const path = process.getBuiltinModule("path");
   #|   const created = [];
   #|   try {
   #|     fs.mkdirSync(dir, {recursive: true, mode: 0o700});
-  #|     const names = Array.from({length: count}, (_, i) =>
+  #|     const names = zip ? [path.join(dir, "webmrescue.zip")] :
+  #|       Array.from({length: count}, (_, i) =>
   #|       path.join(dir, "recovered-" + (i + 1) + ".webm"));
   #|     if (names.some(name => fs.lstatSync(name, {throwIfNoEntry: false})))
   #|       return "output_exists";

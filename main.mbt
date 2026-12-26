@@ -96,34 +96,45 @@ fn show_trace(ms : Int32, frame : @rescue.FrameTrace?) -> Unit {
 }
 
 ///|
+fn report_document(
+  code : String?,
+  report : @rescue.Report?,
+  exported : Int32,
+  trace : (Int32, @rescue.FrameTrace?)?,
+) -> Json {
+  let validation = if report is Some(value) && value.integrity is Some(_) {
+    "structure_and_checksums"
+  } else {
+    "structure_only"
+  }
+  let result : Json = {
+    "schema_version": 1,
+    "validation": @json.to_json(validation),
+    "error": code.map(Json::string).unwrap_or(@json.null),
+    "report": report.map(@json.to_json).unwrap_or(@json.null),
+    "exported": @json.to_json(exported),
+  }
+  if trace is Some((ms, frame)) && result is Object(fields) {
+    fields["trace"] = {
+      "requested_ms": @json.to_json(ms),
+      "frame": frame.map(@json.to_json).unwrap_or(@json.null),
+    }
+  }
+  result
+}
+
+///|
 fn respond(
   json : Bool,
   status : Int32,
   code : String?,
   report~ : @rescue.Report? = None,
   exported~ : Int32 = 0,
+  zip~ : Bool = false,
   trace~ : (Int32, @rescue.FrameTrace?)? = None,
 ) -> Unit {
   if json {
-    let validation = if report is Some(value) && value.integrity is Some(_) {
-      "structure_and_checksums"
-    } else {
-      "structure_only"
-    }
-    let result : Json = {
-      "schema_version": 1,
-      "validation": @json.to_json(validation),
-      "error": code.map(Json::string).unwrap_or(@json.null),
-      "report": report.map(@json.to_json).unwrap_or(@json.null),
-      "exported": @json.to_json(exported),
-    }
-    if trace is Some((ms, frame)) && result is Object(fields) {
-      fields["trace"] = {
-        "requested_ms": @json.to_json(ms),
-        "frame": frame.map(@json.to_json).unwrap_or(@json.null),
-      }
-    }
-    println(result.stringify())
+    println(report_document(code, report, exported, trace).stringify())
   } else {
     if report is Some(value) {
       explain(value)
@@ -136,6 +147,10 @@ fn respond(
     } else if status == 4 && code is Some(reason) {
       println(
         "导出失败（\{reason}），请检查目标目录与同名文件。",
+      )
+    } else if zip && exported > 0 {
+      println(
+        "已将 \{exported} 个片段和 JSON 报告写入 webmrescue.zip。",
       )
     } else if exported > 0 {
       println("已导出 \{exported} 个片段。")
@@ -177,16 +192,29 @@ fn main {
   }
   if opts.output is Some(dir) {
     let exported = plan.report.segments.length()
-    let code = write_outputs(dir, exported, fn(i, emit) {
-      let parts = plan.output_parts(i).unwrap()
-      for view in [parts.header, parts.media] {
-        emit(view.data(), view.start_offset(), view.length())
+    let code = if opts.zip {
+      let text = report_document(None, report, exported, trace).stringify() +
+        "\n"
+      guard plan.zip_parts(@utf8.encode(text[:])) is Some(parts) else {
+        return respond(json, 4, Some("archive_limit"), report~, trace~)
       }
-    })
+      write_outputs(dir, 1, true, fn(_, emit) {
+        for view in parts {
+          emit(view.data(), view.start_offset(), view.length())
+        }
+      })
+    } else {
+      write_outputs(dir, exported, false, fn(i, emit) {
+        let parts = plan.output_parts(i).unwrap()
+        for view in [parts.header, parts.media] {
+          emit(view.data(), view.start_offset(), view.length())
+        }
+      })
+    }
     if code != "" {
       return respond(json, 4, Some(code), report~, trace~)
     }
-    return respond(json, 0, None, report~, exported~, trace~)
+    return respond(json, 0, None, report~, exported~, trace~, zip=opts.zip)
   }
   respond(json, 0, None, report~, trace~)
 }
