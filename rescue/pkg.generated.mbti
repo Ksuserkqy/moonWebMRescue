@@ -14,6 +14,21 @@ pub fn recover(Array[Bytes], base? : Int32, keep_prefix? : Bool) -> Recovery
 
 // Types and methods
 #derive(Eq, @json.ToJson)
+pub struct Audio {
+  track : Int32
+  channels : Int32
+  sample_rate : Int32
+}
+
+#derive(Eq, @json.ToJson)
+pub struct AudioWindow {
+  packets : Int32
+  start_ms : Int32
+  last_ms : Int32
+  warmup_until_ms : Int32
+}
+
+#derive(Eq, @json.ToJson)
 pub struct Cluster {
   source : Source
   start_ms : Int32
@@ -21,6 +36,8 @@ pub struct Cluster {
   frames : Int32
   boundary : String
   alpha : Bool
+  audio_packets : Int32
+  starts_with_keyframe : Bool
 }
 
 #derive(Eq, @json.ToJson)
@@ -69,6 +86,7 @@ pub struct Report {
   keep_prefix : Bool
   error : String?
   video : Video?
+  audio : Audio?
   header : Source?
   missing : Array[Int32]
   segments : Array[Segment]
@@ -77,6 +95,7 @@ pub struct Report {
 
 #derive(Eq, @json.ToJson)
 pub struct Segment {
+  audio : AudioWindow?
   source : Source
   start_ms : Int32
   last_ms : Int32

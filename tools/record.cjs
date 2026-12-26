@@ -3,15 +3,32 @@ const { chromium } = require("playwright");
 const fs = require("node:fs");
 const path = require("node:path");
 
-async function record(alpha) {
+async function record({alpha, av}) {
   const canvas = document.createElement("canvas");
   const voyage = Boolean(globalThis.drawVoyage);
   canvas.width = voyage ? 960 : 320;
   canvas.height = voyage ? 540 : 180;
   const ctx = canvas.getContext("2d", { alpha });
   const stream = canvas.captureStream(15);
+  let audio;
+  if (av) {
+    audio = new AudioContext({sampleRate: 48000});
+    const dest = audio.createMediaStreamDestination();
+    dest.channelCount = 1;
+    dest.channelCountMode = "explicit";
+    const source = audio.createBufferSource();
+    source.buffer = audio.createBuffer(1, 48000, 48000);
+    const samples = source.buffer.getChannelData(0);
+    // Isolated 10 ms sync pulses. No playback device or microphone.
+    for (let j=0;j<480;j++) samples[j] = 0.45 * Math.sin(j * Math.PI / 12) * Math.sin(j * Math.PI / 480);
+    source.loop = true;
+    source.connect(dest);
+    await audio.resume();
+    stream.addTrack(dest.stream.getAudioTracks()[0]);
+    source.start();
+  }
   const recorder = new MediaRecorder(stream, {
-    mimeType: "video/webm;codecs=vp8",
+    mimeType: av ? "video/webm;codecs=vp8,opus" : "video/webm;codecs=vp8",
     videoKeyFrameIntervalDuration: 800,
     videoBitsPerSecond: voyage ? 2000000 : 200000,
   });
@@ -38,6 +55,7 @@ async function record(alpha) {
   }
   recorder.stop();
   await stopped;
+  if (audio) await audio.close();
   stream.getTracks().forEach(track => track.stop());
   return Promise.all(chunks.map(async b => Array.from(new Uint8Array(await b.arrayBuffer()))));
 }
@@ -49,9 +67,11 @@ async function main() {
   try {
     const page = await browser.newPage();
     if (process.argv[3] === "--voyage") await page.evaluate(require("./voyage.cjs"));
-    const chunks = await page.evaluate(record, process.argv[3] === "--alpha");
+    const av = process.argv[3] === "--av";
+    const chunks = await page.evaluate(record, {alpha: process.argv[3] === "--alpha", av});
     const capture = {
-      mime: "video/webm;codecs=vp8", sequence_base: 0, expected_count: chunks.length,
+      mime: av ? "video/webm;codecs=vp8,opus" : "video/webm;codecs=vp8",
+      sequence_base: 0, expected_count: chunks.length,
       directory: "chunks", pattern: "NNN.bin",
     };
     fs.mkdirSync(dir);

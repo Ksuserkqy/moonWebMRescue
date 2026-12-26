@@ -46,7 +46,8 @@ def main():
         compare(Path(tmp))
     # Includes the complete Chrome loss matrix and independent FFmpeg baselines.
     run(sys.executable, "tools/evaluate.py")
-    print("PASS  MoonBit × 4 targets · CLI · libopus · 20 reference packets · 54 Chrome scenarios")
+    run(sys.executable, "tools/av_check.py")
+    print("PASS  MoonBit × 4 targets · CLI · libopus · 20 reference packets · 54 video + 21 A/V Chrome scenarios")
 
 
 if __name__ == "__main__":

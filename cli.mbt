@@ -74,7 +74,7 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
 ///|
 fn help() -> Unit {
   let usage =
-    #|WebMRescue · VP8 单视频轨录屏恢复
+    #|WebMRescue · VP8 录屏恢复，支持部分 Chrome VP8 + Opus 录制
     #|
     #|moon run . -- [--manifest capture.json | --input clip.webm] [--json] [--keep-prefix]
     #|              [--export [--out-dir DIR]]
@@ -84,7 +84,7 @@ fn help() -> Unit {
     #|默认只分析 fixtures/capture.json，不写文件。
     #|--manifest  使用清单所在目录下的编号分片，空文件视为缺片。
     #|--input     将一个 WebM 文件作为单个连续区间。
-    #|--keep-prefix  额外保留流式视频簇断点前完整、可验证的块。
+    #|--keep-prefix  仅单视频轨，可保留流式视频簇断点前的完整块。
     #|--print-checksummed-manifest  为可信、完整的原始分片生成带 SHA-256 的清单，仅打印。
     #|--json      只输出 JSON 报告（不含本地路径或视频内容）。
     #|--export    导出 recovered-1.webm 等文件，遇到重名停止。

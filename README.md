@@ -2,7 +2,7 @@
 
 浏览器录屏分片上传中断后，剩余文件可能从一个视频块的中间开始。WebMRescue 先定位缺失的分片，再从可验证的关键帧位置继续读取，将缺口前后的完整片段分别导出，保留原始时间戳。
 
-提供纯 MoonBit 恢复库、命令行工具和可复现的 VP8 单视频轨实验。丢失的画面无法补回。
+提供纯 MoonBit 恢复库、命令行工具和可复现的 VP8、透明度与 VP8 + Opus 双轨实验。丢失的画面无法补回。
 
 ## 离线体验
 
@@ -37,7 +37,7 @@ moon test
 
 ## 真实浏览器录制实验
 
-[三组 Chrome 合成录制](fixtures/chrome/)保留 MediaRecorder 原始分片边界。帆船场景共 16 个分片、110 帧。普通矩形样例共 17 个分片。第一个分片只有一个字节。完整录制可读取 70 帧，临时拿掉编号 7 后，恢复两段共 46 帧。逐个缺片测试会重新按源时间戳、压缩包摘要与原始字节检查结果。
+[四组 Chrome 合成录制](fixtures/chrome/)保留 MediaRecorder 原始分片边界。帆船场景共 16 个分片、110 帧。普通矩形样例共 17 个分片。第一个分片只有一个字节。完整录制可读取 70 帧，临时拿掉编号 7 后，恢复两段共 46 帧。逐个缺片测试会重新按源时间戳、压缩包摘要与原始字节检查结果。
 
 ```sh
 moon run . -- --manifest fixtures/chrome/voyage/capture.json
@@ -49,6 +49,18 @@ python3 tools/browser_check.py fixtures/chrome/alpha --all-gaps
 ```
 
 透明矩形实录包含动态透明度。Chrome 可能在普通视频上也标记 AlphaMode，因此 `video.alpha_mode` 只反映头部声明，`clusters[].alpha` 表示已验证配对的附加块。透明录制仅支持实测的 Chrome VP8 BlockGroup 布局，每帧一个 Block 和一个 ID 为 1 的 BlockAdditional。两路 VP8 都要从关键帧起播，后续 ReferenceBlock 的原始整数必须匹配前一帧时间戳。测试额外用 libvpx 独立解码并逐帧对比透明度平面。参见 [WebM 透明度设计](https://wiki.webmproject.org/alpha-channel)。
+
+### 带声音的 Chrome 录屏
+
+[带同步脉冲的样例](fixtures/chrome/av/)来自 Chrome 159 的 MediaRecorder。20 个原始分片包含 70 帧 VP8 与 80 个 Opus 包。临时移除 007.bin 时，预期保留两段，各有 23 帧视频和 24 个音频包、34 帧视频和 39 个音频包。第二段从原始视频时间 2,519 ms 起播，首个音频包在 2,572 ms，保留了原有的 53 ms 时间差。
+
+```sh
+moon run . -- --manifest fixtures/chrome/av/capture.json
+moon build --target js --release
+python3 tools/av_check.py
+```
+
+该模式仅支持[实测布局与同步约束](docs/audio.md)。每段的首个视频帧必须是关键帧。连续簇可以只含音频，也可以从依赖先前画面的帧开始。断点后清空两路历史，重新找起点。双轨只保留完整簇，`--keep-prefix` 不放宽此限制。
 
 ## 分析自己的录屏
 
@@ -94,7 +106,7 @@ python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps --keep-prefix
 
 ### 清单与报告
 
-清单示例见 [capture.json](fixtures/capture.json)。`directory` 指向清单所在目录下的一级子目录，也可填 `.`。`pattern` 中连续的 1–10 个 N 表示最小补零位数，例如 `cam-NNN.part`。`sequence_base` 是第一个编号，`expected_count` 是包括缺片的总槽位数。清单为 UTF-8 JSON，最大 64 KiB，`mime` 填 `video/webm` 或 `video/webm;codecs=vp8`。空文件视为缺片，路径越界、符号链接、非法清单或读失败会中止。
+清单示例见 [capture.json](fixtures/capture.json)。`directory` 指向清单所在目录下的一级子目录，也可填 `.`。`pattern` 中连续的 1–10 个 N 表示最小补零位数，例如 `cam-NNN.part`。`sequence_base` 是第一个编号，`expected_count` 是包括缺片的总槽位数。清单为 UTF-8 JSON，最大 64 KiB，`mime` 可填 `video/webm`、`video/webm;codecs=vp8` 或 `video/webm;codecs=vp8,opus`。空文件视为缺片，路径越界、符号链接、非法清单或读失败会中止。
 
 `--json` 将一份 JSON 报告写入标准输出。顶层含 `schema_version`、`validation`（`structure_only` 或 `structure_and_checksums`）、`error`、`exported`（成功写出的文件数）和 `report`（未能读取输入时为 null）。`report.segments` 逐簇列出字节来源，`report.gaps` 列出缺片与丢弃原因，未知时间字段省略。报告不含文件路径或视频载荷。退出码 0 表示至少一段通过结构检查且请求的导出完成，2 表示参数或读取错误，3 表示无有效片段，4 表示写入失败。
 
@@ -110,7 +122,7 @@ node --test tools/cli.test.mjs
 python3 tools/verify.py
 ```
 
-需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、20 帧基准对照及 54 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
+需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、20 帧基准对照及 54 个单视频轨与 21 个双轨 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
 
 ## 导出并复核
 
@@ -170,7 +182,7 @@ python3 tools/opus_check.py
 
 [io.mbt](io.mbt) 读取清单或单文件，[main.mbt](main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、单路 VP8 轨道及尺寸。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
 
-支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock 或上述透明 BlockGroup、单路 VP8 视频。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。默认在缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`；文件末尾无法证明原录制是否还有更多内容。首块须为零偏移关键帧，块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。暂不处理音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
+支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock 或上述透明 BlockGroup、一路 VP8 视频及可选的受限 Opus 音轨。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。默认在缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`；文件末尾无法证明原录制是否还有更多内容。单视频轨每簇首块须为零偏移关键帧，同一轨的块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。音频限上述 Chrome Opus 布局，不处理其他音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
 
 实现参考 [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html)（EBML）、[RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html)（Matroska）、[RFC 6386](https://www.rfc-editor.org/rfc/rfc6386.html)（VP8）、[W3C 录制规范](https://www.w3.org/TR/mediastream-recording/)和 [WebM 容器指南](https://www.webmproject.org/docs/container/)。
 

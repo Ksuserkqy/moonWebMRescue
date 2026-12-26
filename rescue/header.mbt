@@ -12,6 +12,7 @@ pub struct Video {
 priv struct Header {
   end : Int32
   video : Video
+  audio : Audio?
   init : Bytes
 }
 
@@ -51,17 +52,27 @@ fn valid_info(b : Bytes, info : Element) -> Bool {
 }
 
 ///|
-fn video_track(b : Bytes, tracks : Element) -> Video? {
-  let mut entry = None
+fn track_profile(b : Bytes, tracks : Element) -> (Video, Audio?)? {
+  let entries = []
   guard tracks.children(b, fn(e) {
       guard e.id == 0xae else { return e.id == 0xec }
-      guard entry is None else { return false }
-      entry = Some(e)
+      guard entries.length() < 2 else { return false }
+      entries.push(e)
       true
     }) &&
-    entry is Some(track) else {
+    entries.get(0) is Some(first) &&
+    video_track(b, first) is Some(video) else {
     return None
   }
+  guard entries.get(1) is Some(second) else { return Some((video, None)) }
+  guard audio_track(b, second) is Some(audio) && audio.track != video.track else {
+    return None
+  }
+  Some((video, Some(audio)))
+}
+
+///|
+fn video_track(b : Bytes, track : Element) -> Video? {
   let mut number = None
   let mut video = false
   let mut codec = false
@@ -190,7 +201,7 @@ fn parse_header(b : Bytes, available : Int32) -> Result[Header, String] {
     }
     pos = e.end
   }
-  guard info && tracks is Some(t) && video_track(b, t) is Some(video) else {
+  guard info && tracks is Some(t) && track_profile(b, t) is Some((video, audio)) else {
     return Err("unsupported_tracks")
   }
   // Unbounded Segment + Info (scale, muxer, writer). Do not retain stale
@@ -201,5 +212,5 @@ fn parse_header(b : Bytes, available : Int32) -> Result[Header, String] {
   init.write_bytesview(b"\x15\x49\xa9\x66\xa1\x2a\xd7\xb1\x83\x0f\x42\x40")
   init.write_bytesview(b"\x4d\x80\x8aWebMRescue\x57\x41\x8aWebMRescue")
   init.write_bytesview(b[t.start:t.end])
-  Ok({ end: pos, video, init: init.to_bytes(), })
+  Ok({ end: pos, video, audio, init: init.to_bytes(), })
 }

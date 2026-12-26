@@ -10,7 +10,8 @@ pub struct Source {
 }
 
 ///|
-/// A candidate beginning with a keyframe. A "prefix" ends at a complete
+/// Multiplexed continuation Clusters can start with audio or delta video.
+/// Every Segment starts at a video keyframe. A "prefix" ends at a complete
 /// block inside an interrupted live Cluster. last_ms is the final
 /// packet timestamp, never the duration or the exclusive end of playback.
 #derive(Eq, ToJson)
@@ -21,12 +22,15 @@ pub struct Cluster {
   frames : Int32
   boundary : String
   alpha : Bool
+  audio_packets : Int32
+  starts_with_keyframe : Bool
 }
 
 ///|
 /// Consecutive accepted Clusters in a single uninterrupted input range.
 #derive(Eq, ToJson)
 pub struct Segment {
+  audio : AudioWindow?
   source : Source
   start_ms : Int32
   last_ms : Int32
@@ -61,6 +65,7 @@ pub struct Report {
   keep_prefix : Bool
   error : String?
   video : Video?
+  audio : Audio?
   header : Source?
   missing : Array[Int32]
   segments : Array[Segment]
@@ -201,6 +206,7 @@ fn Scan::scan(
   run : Run,
   offset : Int32,
   video : Video,
+  audio : Audio?,
   at_eof : Bool,
 ) -> String? {
   let b = run.data
@@ -209,16 +215,34 @@ fn Scan::scan(
   let mut clusters : Array[Cluster] = []
   let mut begin = offset
   let mut frames = 0
+  let mut progress : AVProgress? = None
+  let mut before = self.previous
   fn finish(end : Int32) -> Unit {
-    let first = clusters[0]
-    self.segments.push({
-      source: run.source(begin, end),
-      start_ms: first.start_ms,
-      last_ms: self.previous,
-      frames,
-      clusters,
-    })
-    self.media.push(b[begin:end])
+    let source = run.source(begin, end)
+    let window = match progress {
+      None => None
+      Some(av) => av.window()
+    }
+    if progress is Some(_) && window is None {
+      self.budget.discards -= 1
+      self.discarded.push({ source, reason: "insufficient_av_warmup", })
+      self.previous = before
+    } else {
+      let start_ms = progress
+        .map(s => s.first_video)
+        .unwrap_or(clusters[0].start_ms)
+      self.finish_gap(Some(start_ms))
+      self.segments.push({
+        source,
+        start_ms,
+        last_ms: progress.map(s => s.last_video).unwrap_or(self.previous),
+        frames,
+        clusters,
+        audio: window,
+      })
+      self.media.push(b[begin:end])
+    }
+    progress = None
     clusters = []
     frames = 0
   }
@@ -269,6 +293,8 @@ fn Scan::scan(
       b,
       pos,
       video,
+      audio,
+      progress,
       self.previous,
       anchored,
       at_eof,
@@ -280,8 +306,8 @@ fn Scan::scan(
     }
     match result {
       Ok(g) => {
-        self.finish_gap(Some(g.ms))
         if clusters.is_empty() {
+          before = self.previous
           begin = g.start
         }
         clusters.push({
@@ -291,7 +317,10 @@ fn Scan::scan(
           frames: g.frames,
           boundary: g.boundary,
           alpha: g.alpha,
+          audio_packets: g.audio_packets,
+          starts_with_keyframe: g.starts_with_keyframe,
         })
+        progress = g.progress
         frames += g.frames
         self.previous = g.last_ms
         pos = g.end
@@ -334,6 +363,7 @@ pub fn recover(
         keep_prefix,
         error: Some(reason),
         video: None,
+        audio: None,
         header: None,
         missing,
         segments: [],
@@ -380,7 +410,13 @@ pub fn recover(
     previous: -1,
   }
   let mut index = first.ends.length()
-  if scan.scan(first, header.end, header.video, index == chunks.length())
+  if scan.scan(
+      first,
+      header.end,
+      header.video,
+      header.audio,
+      index == chunks.length(),
+    )
     is Some(reason) {
     return fail(reason)
   }
@@ -391,7 +427,7 @@ pub fn recover(
     } else {
       let run = join_run(chunks, index, base)
       index += run.ends.length()
-      if scan.scan(run, 0, header.video, index == chunks.length())
+      if scan.scan(run, 0, header.video, header.audio, index == chunks.length())
         is Some(reason) {
         return fail(reason)
       }
@@ -413,6 +449,7 @@ pub fn recover(
       keep_prefix,
       error,
       video: Some(header.video),
+      audio: header.audio,
       header: Some(first.source(0, header.end)),
       missing,
       segments: scan.segments,
