@@ -28,8 +28,9 @@ def main():
     run("moon", "check", "--deny-warn")
     run("moon", "test", "--deny-warn")
     for target in ["native", "wasm", "wasm-gc"]:
-        run("moon", "test", "rescue", "opus", "--target", target, "--deny-warn")
+        run("moon", "test", "rescue", "opus", "examples/trace", "--target", target, "--deny-warn")
     run("moon", "run", ".")
+    run("moon", "run", "examples/trace")
     run("moon", "build", "--target", "js", "--release")
     run("node", "--test", "tools/cli.test.mjs", "tools/decode.test.mjs")
     run(sys.executable, "tools/opus_check.py")
