@@ -90,6 +90,8 @@ video { position: absolute; width: 100%; height: 100%; display: block; object-fi
 .heading { gap: 13px; justify-content: space-between; min-height: 34px; }
 h2 { font-size: 1.14rem; letter-spacing: -.018em; font-weight: 650; }
 .summary { margin: 5px 0 14px; font-size: .96rem; color: var(--muted); }
+#segments.compact .choose { padding-block: 5px; }
+#segments.compact .gap { margin-block: 5px; }
 #segments { flex: 1 1 0; overflow-y: auto; margin: 0 -5px; padding: 5px; min-height: 222px; }
 .segment { align-items: center; display: flex; border: 1px solid var(--line); border-radius: 10px; gap: 5px; padding-right: 9px; }
 .segment.chosen { background: #eff9f4; border-color: #55a591; }
@@ -137,7 +139,8 @@ h2 { font-size: 1.14rem; letter-spacing: -.018em; font-weight: 650; }
 #simulation { margin-top: 18px; }
 #simulation .heading { justify-content: flex-start; }
 .hint { font-size: .87rem; color: var(--muted); }
-#reset { margin-left: auto; }
+.multi { display: flex; align-items: center; gap: 6px; margin-left: auto; min-height: 36px; cursor: pointer; font-size: .9rem; }
+.multi input { margin: 0; width: 17px; height: 17px; cursor: pointer; }
 #slots { display: grid; grid-template-columns: repeat(var(--columns, 16), minmax(0, 1fr)); gap: 6px; margin-top: 7px; }
 #slots button { border: 1px solid #d1dcd7; background: #f5f8f6; height: 40px; font: 500 .94rem var(--mono); color: #38544d; gap: 2px; }
 #slots .icon { height: 14px; width: 14px; stroke-width: 2.6; }
@@ -194,7 +197,9 @@ dialog::backdrop { background: #0e20278f; }
   .workspace { display: flex; flex-direction: column; }
   #viewer { border-radius: var(--corner) var(--corner) 0 0; }
   .results { order: 3; border-top: 1px solid var(--line); padding: 13px 16px 17px; }
-  #segments { flex: auto; min-height: auto; max-height: 340px; }
+  #segments.compact .choose { padding-block: 5px; }
+#segments.compact .gap { margin-block: 5px; }
+#segments { flex: auto; min-height: auto; max-height: 340px; }
   .analysis { padding: 10px 16px 16px; }
   #slots { grid-template-columns: repeat(var(--small, 8),minmax(0,1fr)); gap: 6px; }
   #simulation .heading { flex-wrap: wrap; gap: 1px 12px; }
