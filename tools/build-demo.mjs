@@ -1,9 +1,12 @@
-// Bundle only checked-in synthetic inputs. Do not scan the working directory.
-import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
+// Bundle only explicitly listed inputs. No working-tree or directory globbing.
+import { lstatSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 
+const pages = process.argv[2] === "--pages";
+if (process.argv.length !== (pages ? 3 : 2)) throw new Error("Usage: node tools/build-demo.mjs [--pages]");
 const root = resolve(import.meta.dirname, "..");
 const text = file => readFileSync(resolve(root, file), "utf8");
 const encoded = file => readFileSync(resolve(root, file), "base64");
@@ -12,16 +15,27 @@ const escape = s => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 const licenses = [text("LICENSE"), text(join(core, "LICENSE")), text(join(core, "NOTICE"))];
 execFileSync("moon", ["build", "web", "--target", "js", "--release"], { cwd: root, stdio: "inherit" });
 const worker = [text("_build/js/release/build/web/web.js"), text("web/decode.js"), text("web/worker.js")].join("\n");
+const samples = [
+  ["voyage", "湖上帆影", "单轨示例"],
+  ["av", "音画同步", "双轨示例"],
+  ["alpha", "透明画布", "透明示例"],
+];
+const options = [];
 const chunks = {};
-for (const name of ["voyage", "av", "alpha"]) {
-  const root = "fixtures/chrome/" + name + "/";
-  const sample = JSON.parse(text(root + "capture.json"));
+for (const [name, title, label] of samples) {
+  if (pages && name !== "voyage") continue;
+  const folder = "fixtures/chrome/" + name + "/";
+  const sample = JSON.parse(text(folder + "capture.json"));
   chunks[name] = Array.from({ length: sample.expected_count }, (_, i) =>
-    encoded(root + "chunks/" + String(i).padStart(3, "0") + ".bin"));
+    encoded(folder + "chunks/" + String(i).padStart(3, "0") + ".bin"));
+  options.push('<option value="' + name + '" data-title="' + title + '">' + label + '</option>');
 }
+const app = text("web/app.js").replace(/\r\n?/g, "\n");
 const content = {
   STYLE: text("web/style.css"),
-  APP: text("web/app.js"),
+  APP: app,
+  HASH: createHash("sha256").update(app).digest("base64"),
+  OPTIONS: options.join(""),
   LICENSE: escape(licenses.join("\n\n")),
   WORKER: Buffer.from(worker).toString("base64"),
   CHUNKS: JSON.stringify(chunks),
@@ -30,7 +44,13 @@ const html = text("web/index.html").replace(/<!--([A-Z]+)-->/g, (_, key) => {
   if (!Object.hasOwn(content, key)) throw new Error("Unknown placeholder " + key);
   return content[key];
 });
-mkdirSync(join(root, "_build"), { recursive: true });
-const out = join(root, "_build/webmrescue.html");
+const dir = join(root, pages ? "_build/pages" : "_build");
+mkdirSync(dir, { recursive: true });
+const out = join(dir, pages ? "index.html" : "webmrescue.html");
+// A Pages artifact must contain precisely one generated document.
+if (pages && (!lstatSync(dir).isDirectory() || readdirSync(dir).some(name =>
+    name !== "index.html" || !lstatSync(out).isFile() || lstatSync(out).nlink !== 1))) {
+  throw new Error("Unexpected file in Pages staging directory");
+}
 writeFileSync(out, html);
-console.log("Offline demo", out, Buffer.byteLength(html), "bytes");
+console.log(pages ? "Pages demo" : "Offline demo", out, Buffer.byteLength(html), "bytes");
