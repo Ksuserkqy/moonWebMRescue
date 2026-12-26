@@ -1,0 +1,49 @@
+import {
+  "Ksuserkqy/webmrescue/rescue",
+}
+
+pkgtype(kind: "executable")
+
+rule(
+  name: "c0",
+  command: "moon tool embed --binary --name part0 -i $input -o $output",
+)
+
+dev_build(
+  rule: "c0",
+  input: "../../fixtures/chunks/000.bin",
+  output: "part0.mbt",
+)
+
+rule(
+  name: "c1",
+  command: "moon tool embed --binary --name part1 -i $input -o $output",
+)
+
+dev_build(
+  rule: "c1",
+  input: "../../fixtures/chunks/001.bin",
+  output: "part1.mbt",
+)
+
+rule(
+  name: "c3",
+  command: "moon tool embed --binary --name part3 -i $input -o $output",
+)
+
+dev_build(
+  rule: "c3",
+  input: "../../fixtures/chunks/003.bin",
+  output: "part3.mbt",
+)
+
+rule(
+  name: "c4",
+  command: "moon tool embed --binary --name part4 -i $input -o $output",
+)
+
+dev_build(
+  rule: "c4",
+  input: "../../fixtures/chunks/004.bin",
+  output: "part4.mbt",
+)

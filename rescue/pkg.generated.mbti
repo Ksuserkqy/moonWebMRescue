@@ -48,6 +48,15 @@ pub struct Discard {
 }
 
 #derive(Eq, @json.ToJson)
+pub struct FrameTrace {
+  segment_index : Int32
+  pts_ms : Int32
+  key : Bool
+  source : Source
+  alpha : Source?
+}
+
+#derive(Eq, @json.ToJson)
 pub struct Gap {
   start_ms : Int32?
   resume_ms : Int32?
@@ -80,6 +89,7 @@ pub struct Packet {
   pts_ms : Int32
   key : Bool
   media_offset : Int32
+  source : Source
   payload : BytesView
 }
 
@@ -87,6 +97,7 @@ pub struct Recovery {
   report : Report
   // private fields
 }
+pub fn Recovery::frame_at(Self, Int32) -> FrameTrace?
 pub fn Recovery::output(Self, Int32) -> Bytes?
 pub fn Recovery::packets(Self, Int32) -> Iter[Packet]?
 

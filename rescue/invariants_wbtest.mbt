@@ -36,6 +36,14 @@ fn check_plan(chunks : Array[Bytes]) -> Unit raise {
     }
     assert_eq(count, s.frames)
     assert_true(bytes.to_bytes() == media)
+    for packet in plan.packets(index).unwrap() {
+      assert_true(packet.payload.equal_to_bytes(replay(chunks, packet.source)))
+      if packet.stream == VP8 {
+        let frame = plan.frame_at(packet.pts_ms).unwrap()
+        assert_eq(frame.segment_index, index)
+        assert_true(frame.source == packet.source)
+      }
+    }
     let second = recover([output])
     assert_eq(second.report.segments.length(), 1)
     assert_true(second.output(0) == Some(output))

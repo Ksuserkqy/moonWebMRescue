@@ -77,17 +77,31 @@ pub struct Report {
 pub struct Recovery {
   report : Report
   priv init : Bytes
-  priv media : Array[BytesView]
+  priv media : Array[Media]
 }
 
 ///|
 /// Materialize a zero-based output on request. Never writes to the filesystem.
 pub fn Recovery::output(self : Recovery, index : Int32) -> Bytes? {
-  guard self.media.get(index) is Some(data) else { return None }
+  guard self.media.get(index) is Some(span) else { return None }
+  let data = span.run.data[span.start:span.end]
   let out = @buffer.Buffer(capacity=self.init.length() + data.length())
   out.write_bytesview(self.init[:])
   out.write_bytesview(data)
   Some(out.to_bytes())
+}
+
+///|
+/// Keep run offsets and a sparse index independent of public report arrays.
+/// Each entry records the last video PTS and the start of a non-empty video
+/// Cluster. Audio-only continuation Clusters introduce no new picture.
+priv struct Media {
+  run : Run
+  start : Int32
+  end : Int32
+  start_ms : Int32
+  last_ms : Int32
+  anchors : Array[(Int32, Int32)]
 }
 
 ///|
@@ -162,7 +176,7 @@ priv struct Scan {
   budget : Budget
   keep_prefix : Bool
   segments : Array[Segment]
-  media : Array[BytesView]
+  media : Array[Media]
   gaps : Array[Gap]
   mut missing : Array[Int32]
   mut discarded : Array[Discard]
@@ -213,6 +227,7 @@ fn Scan::scan(
   let mut pos = offset
   let mut anchored = offset != 0
   let mut clusters : Array[Cluster] = []
+  let mut anchors : Array[(Int32, Int32)] = []
   let mut begin = offset
   let mut frames = 0
   let mut progress : AVProgress? = None
@@ -231,19 +246,21 @@ fn Scan::scan(
       let start_ms = progress
         .map(s => s.first_video)
         .unwrap_or(clusters[0].start_ms)
+      let last_ms = progress.map(s => s.last_video).unwrap_or(self.previous)
       self.finish_gap(Some(start_ms))
       self.segments.push({
         source,
         start_ms,
-        last_ms: progress.map(s => s.last_video).unwrap_or(self.previous),
+        last_ms,
         frames,
         clusters,
         audio: window,
       })
-      self.media.push(b[begin:end])
+      self.media.push({ run, start: begin, end, start_ms, last_ms, anchors, })
     }
     progress = None
     clusters = []
+    anchors = []
     frames = 0
   }
   fn discard(to : Int32, rejection : Rejection) -> Unit {
@@ -320,6 +337,11 @@ fn Scan::scan(
           audio_packets: g.audio_packets,
           starts_with_keyframe: g.starts_with_keyframe,
         })
+        if g.frames > 0 {
+          anchors.push(
+            (g.progress.map(s => s.last_video).unwrap_or(g.last_ms), g.start),
+          )
+        }
         progress = g.progress
         frames += g.frames
         self.previous = g.last_ms
