@@ -6,6 +6,8 @@ import {
 }
 
 // Values
+pub fn parse_manifest(String) -> Result[Manifest, String]
+
 pub fn recover(Array[Bytes], base? : Int32) -> Recovery
 
 // Errors
@@ -32,6 +34,16 @@ pub struct Gap {
   missing : Array[Int32]
   discarded : Array[Discard]
 }
+
+#derive(@json.FromJson)
+pub struct Manifest {
+  mime : String
+  sequence_base : Int32
+  expected_count : Int32
+  directory : String
+  pattern : String
+}
+pub fn Manifest::filename(Self, Int32) -> String?
 
 pub struct Recovery {
   report : Report

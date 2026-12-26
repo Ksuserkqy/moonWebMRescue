@@ -7,9 +7,7 @@ fn describe(ms : Int32?) -> String {
 }
 
 ///|
-fn main {
-  let plan = @rescue.recover(parts())
-  let report = plan.report
+fn explain(report : @rescue.Report) -> Unit {
   for i in report.missing {
     println("分片 \{i} 缺失")
   }
@@ -35,9 +33,77 @@ fn main {
     println(
       "片段 \{i+1} 保留 \{segment.frames} 帧，来源 [\{s.first_chunk}:\{s.first_offset}, \{s.last_chunk}:\{s.end_offset})",
     )
-    if exporting() && plan.output(i) is Some(data) {
-      write_output(i + 1, data)
-    }
   }
   println("已通过结构校验，尚未验证解码。")
+}
+
+///|
+/// Set the status without truncating a report buffered on stdout.
+extern "js" fn set_status(code : Int32) -> Unit =
+  #| (code) => { process.exitCode = code; }
+
+///|
+fn respond(
+  json : Bool,
+  status : Int32,
+  code : String?,
+  report~ : @rescue.Report? = None,
+  exported~ : Int32 = 0,
+) -> Unit {
+  if json {
+    let result : Json = {
+      "schema_version": 1,
+      "validation": "structure_only",
+      "error": code.map(Json::string).unwrap_or(@json.null),
+      "report": report.map(@json.to_json).unwrap_or(@json.null),
+      "exported": @json.to_json(exported),
+    }
+    println(result.stringify())
+  } else {
+    if report is Some(value) {
+      explain(value)
+    }
+    if status == 2 && code is Some(reason) {
+      println("输入错误（\{reason}），请使用 --help 查看用法。")
+    } else if status == 4 && code is Some(reason) {
+      println(
+        "导出失败（\{reason}），请检查目标目录与同名文件。",
+      )
+    } else if exported > 0 {
+      println("已导出 \{exported} 个片段。")
+    }
+  }
+  set_status(status)
+}
+
+///|
+fn main {
+  let args = @env.args()[2:]
+  if args.contains("--help") || args.contains("-h") {
+    help()
+    return
+  }
+  let json = args.contains("--json")
+  let opts = match options(args) {
+    Ok(opts) => opts
+    Err(code) => return respond(json, 2, Some(code))
+  }
+  let capture = match read_capture(opts.input) {
+    Ok(capture) => capture
+    Err(code) => return respond(json, 2, Some(code))
+  }
+  let plan = @rescue.recover(capture.chunks, base=capture.base)
+  let report = Some(plan.report)
+  if plan.report.error is Some(reason) {
+    return respond(json, 3, Some(reason), report~)
+  }
+  if opts.output is Some(dir) {
+    let exported = plan.report.segments.length()
+    let code = write_outputs(dir, exported, i => plan.output(i).unwrap())
+    if code != "" {
+      return respond(json, 4, Some(code), report~)
+    }
+    return respond(json, 0, None, report~, exported~)
+  }
+  respond(json, 0, None, report~)
 }
