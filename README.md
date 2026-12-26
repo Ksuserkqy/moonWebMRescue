@@ -1,6 +1,6 @@
 # WebMRescue
 
-[**打开演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [90 秒复现](docs/demo.md) · [使用指南](docs/usage.md) · [MoonBit API](docs/library.md) · [English](docs/quickstart.en.md)
+[**打开演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [90 秒复现](docs/demo.md) · [使用指南](docs/usage.md) · [MoonBit API](docs/library.md) · [English](docs/quickstart.en.md)
 
 [![Verify](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) · [MIT](LICENSE)
 
@@ -21,7 +21,15 @@
 
 网页只内嵌合成帆船样例。初次访问和点击「保存离线版」会请求 GitHub Pages。恢复和预览在浏览器本机进行。需要双轨与透明样例时，请使用下方完整离线版。
 
-## 在本地运行
+## 直接下载
+
+[GitHub Releases](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 提供以下文件，均可免登录下载。
+
+- **离线网页**　用新版 Chrome 打开 `-offline.html`，可切换帆船、双轨和透明度三个合成样例，无需启动服务器。
+- **命令行**　解压 `-cli.zip`，进入含有 `webmrescue.js` 的目录，用 Node.js 24 运行 `node webmrescue.js`。包内附[五秒缺片样例与操作说明](docs/cli.md)，无需安装 MoonBit。
+- **校验文件**　把 `SHA256SUMS.txt` 和两个下载文件放在同一目录，可用 `shasum -a 256 -c SHA256SUMS.txt` 核对。
+
+## 从源码运行
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 24，进入仓库根目录。默认目标为 JavaScript，运行恢复无需 FFmpeg。
 
@@ -34,7 +42,7 @@ node tools/build-demo.mjs
 ```
 
 - 默认读取[五秒样例](fixtures/capture.json)。002 刻意缺失，003 和 004 之间切开了簇标记。应跳过 [2000, 3000) ms，保留各 10 帧的两段。查询 3150 ms 命中 3000 ms 关键帧，载荷位于 004 的字节区间 [15, 4193)。
-- 用 Chrome 打开 `_build/webmrescue.html`。也可从[最近一次成功的 main 构建](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain)登录下载 `WebMRescue-offline`。双轨样例缺少 07 号时保留 57 帧与 63 包音频，透明样例保留 58 帧及其透明度平面。
+- 用 Chrome 打开 `_build/webmrescue.html`。双轨样例缺少 07 号时保留 57 帧与 63 包音频，透明样例保留 58 帧及其透明度平面。
 
 ### 处理自己的录屏
 

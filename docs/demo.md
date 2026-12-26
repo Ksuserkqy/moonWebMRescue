@@ -1,10 +1,10 @@
 # 90 秒复现 WebMRescue
 
-[打开帆船演示](https://ksuserkqy.github.io/moonWebMRescue/) · [下载三样例版本](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) · [回到项目首页](../README.md)
+[打开帆船演示](https://ksuserkqy.github.io/moonWebMRescue/) · [下载三样例版本](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [回到项目首页](../README.md)
 
 浏览器录屏常常分片上传。假设中间两次上传失败，手里只剩编号不连续的文件，原片也已经不在了。开发者要决定哪些画面能保留，缺口在哪里，交付给下游的某一帧究竟来自哪里。
 
-新版 Chrome 可直接访问演示。无需登录，全部操作都可以使用合成数据完成。现场网络不稳时，提前点击网页底部「保存离线版」，再从本地打开 HTML。三样例版本需登录 GitHub 下载 Actions 产物，或在项目根目录运行 `node tools/build-demo.mjs`。
+新版 Chrome 可直接访问演示。无需登录，全部操作都可以使用合成数据完成。现场网络不稳时，提前点击网页底部「保存离线版」，再从本地打开 HTML。要展示双轨和透明度，请下载正式版附件中以 `-offline.html` 结尾的文件，或在项目根目录运行 `node tools/build-demo.mjs`。
 
 ## 跟着操作
 

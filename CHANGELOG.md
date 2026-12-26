@@ -2,9 +2,9 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
-## 开发中 · 2026-12-26
+## [v0.2.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.2.0) · 2026-12-27
 
-以下工作已合入主分支。按功能归组，各组内从新到旧排列。
+已有编号分片就能开始恢复。可将独立视频和来源报告一起保存为 ZIP。[查看与 v0.1.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.1.0...v0.2.0)
 
 ### 只有编号分片的目录
 
@@ -18,12 +18,14 @@
 
 ### 读取与导出开销
 
-- JS 目标在合并连续分片时省去一份临时缓冲区。新增[分片目录内存对照](docs/validation.md#分片目录的内存)，覆盖完整输入和双缺口输入。
+- [#35](https://github.com/Ksuserkqy/moonWebMRescue/pull/35) JS 目标在合并连续分片时省去一份临时缓冲区。新增[分片目录内存对照](docs/validation.md#分片目录的内存)，覆盖完整输入和双缺口输入。
 - [#30](https://github.com/Ksuserkqy/moonWebMRescue/pull/30) 新增 `Recovery::output_parts`。命令行分两次写出，浏览器用同样的两个字节范围生成 Blob。提供[导出测量脚本](docs/validation.md#单文件导出内存)和输出一致性验证。
 
 ### 连续的单轨 VP8 录制
 
 - [#29](https://github.com/Ksuserkqy/moonWebMRescue/pull/29) 保留相邻视频簇之间的预测帧依赖。缺片或损坏后重新寻找关键帧。增加 [13 组跨簇对照](docs/validation.md#跨簇预测帧)，每段独立解码并对照原始时间、载荷与画面。
+
+## [v0.1.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.1.0) · 2026-12-26
 
 ### 画面来源与独立验证
 

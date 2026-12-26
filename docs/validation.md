@@ -27,6 +27,19 @@ python3 tools/verify.py
 
 [GitHub Actions](../.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，另用 `moon info` 核对公开接口。测试数量会随新增用例变化，任意一步失败都会中断验收。
 
+### 核对发布附件
+
+在同一份源码中完成一键验收后，运行下列命令。输出目录须为新目录。
+
+```sh
+python3 tools/package_release.py _build/distribution
+(cd _build/distribution && shasum -a 256 -c SHA256SUMS.txt)
+```
+
+[打包工具](../tools/package_release.py)按 `moon.mod` 版本号命名附件。它把已测试的 HTML 原样复制，另将 Node 命令行、说明、许可和五秒缺片样例打包。在临时目录解压后分别测试清单与无清单输入、帧定位和 ZIP 导出，独立解码并核对 20 个保留帧的原始时间与载荷。完整对照录制不会进入发布包。
+
+CI 将这三个文件保存在 `WebMRescue-release` 构建产物中，不会自动发布。正式附件可从 [GitHub Releases](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 下载。
+
 ### 另行检查浏览器
 
 安装新版 Chrome。在一键验收完成后，用以下命令将浏览器测试工具安装到忽略的构建目录，复测两个版本。测试仅使用合成输入。

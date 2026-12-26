@@ -12,6 +12,10 @@ Use recent Chrome. The demo starts with chunk 07 missing from a synthetic MediaR
 
 ## Local use
 
+Download the [latest release](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest). Open the file ending in `-offline.html` in Chrome, or extract `-cli.zip` and run `node webmrescue.js` from the extracted folder with Node.js 24. The CLI includes the five-second fixture. Use `SHA256SUMS.txt` to verify the two downloads.
+
+## Build from source
+
 Install [MoonBit](https://www.moonbitlang.com/download/) and Node.js 24. Run the following from the project root.
 
 ```sh
