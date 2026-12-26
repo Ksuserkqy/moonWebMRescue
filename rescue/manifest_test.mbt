@@ -32,3 +32,40 @@ test "unsafe, malformed or ambiguous manifest" {
     assert_true(@rescue.parse_manifest(invalid) is Err(_))
   }
 }
+
+///|
+test "checksum manifest rejects null, invalid width, non-hex and wrong slot count" {
+  let m = @rescue.parse_manifest(capture).unwrap()
+  let a = "a1".repeat(32)
+  let hashes = [a, a, a]
+  let checked = m.with_sha256(hashes).unwrap()
+  hashes[0] = "changed"
+  assert_eq(checked.sha256.unwrap()[0], a)
+  assert_true(checked.with_sha256([a, a, a]) is Err("already_checksummed"))
+  let data = @json.to_json(checked).stringify()
+  assert_true(@rescue.parse_manifest(data).unwrap().sha256 == Some([a, a, a]))
+  for
+    invalid in [
+      capture.replace(old="}", new=",\"sha256\":null}"),
+      capture.replace(old="}", new=",\"sha256\":[]}"),
+      data.replace(old=a, new="f".repeat(63)),
+      data.replace(old=a, new="f".repeat(65)),
+      data.replace(old=a, new="g".repeat(64)),
+    ] {
+    assert_true(@rescue.parse_manifest(invalid) is Err(_))
+  }
+  let slots = [b"", b"", b""]
+  assert_true(
+    m.recover(slots, observed=Some([a, a, a])) is Err("unexpected_sha256"),
+  )
+  assert_true(checked.recover(slots) is Err("sha256_required"))
+  assert_true(
+    checked.recover(slots, observed=Some([a, a, a]))
+    is Err("invalid_observation"),
+  )
+  assert_true(checked.recover([b""]) is Err("slot_count"))
+  ignore(checked.sha256.unwrap().pop())
+  assert_true(
+    checked.recover(slots, observed=Some(["", "", ""])) is Err("invalid_sha256"),
+  )
+}

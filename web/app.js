@@ -16,6 +16,9 @@ const issues = {
   scan_limit: "解析次数达到上限，已停止扫描。",
   report_limit: "扫描范围或异常位置过多，已停止分析。",
   output_limit: "输出段数或重复头部的总大小超过限制。",
+  invalid_sha256: "清单的 sha256 必须为每个原始分片提供一个 64 位十六进制摘要。",
+  sha256_unavailable: "当前环境无法核对 SHA-256，请改用本机 Chrome 或命令行。",
+  header_mismatch: "首片与清单摘要不符，无法信任录制头。",
   missing_manifest: "请选取根目录含 capture.json 的分片文件夹。",
   invalid_utf8: "capture.json 需要使用 UTF-8 编码。",
   invalid_manifest: "无法解析 capture.json，请检查字段和重复的键。",
@@ -93,7 +96,7 @@ function request(action, index, chunks, entries) {
   return new Promise((resolve, reject) => {
     const id = ++task;
     pending.set(id, {resolve, reject});
-    worker.postMessage({ id, action, index, chunks, entries, base: 0, keepPrefix: $("prefix").checked },
+    worker.postMessage({ id, action, index, chunks, entries, keepPrefix: $("prefix").checked },
       chunks ? chunks.map(data => data.buffer) : []);
   });
 }
@@ -150,7 +153,10 @@ function drawSegment(s, i) {
 function showGap(g) {
   const known = g.start_ms != null && g.resume_ms != null;
   const label = known ? ((g.resume_ms - g.start_ms) / 1000).toFixed(3) + " 秒" : "时长未知";
-  const text = g.missing.length ? "缺少 " + g.missing.join("、") + " 号分片" : "跳过损坏区间";
+  const reasons = [];
+  if (g.missing.length) reasons.push("缺少 " + g.missing.join("、") + " 号分片");
+  if (g.mismatched.length) reasons.push(g.mismatched.join("、") + " 号摘要不符");
+  const text = reasons.join("，") || "跳过损坏区间";
   const node = el("div", "gap");
   node.append(icon("split"), text + " · " + label);
   $("segments").append(node);
@@ -213,7 +219,8 @@ function render() {
     sum + (c.boundary === "prefix" ? c.frames : 0), 0), 0);
   $("benefit").textContent = report.keep_prefix ? (extra ? "多保留 " + extra + " 帧" : "无新增帧") : "";
   $("prefix").disabled = false;
-  $("validation").replaceChildren(icon("info"), "仅校验结构，未逐帧验证解码");
+  $("validation").replaceChildren(icon("info"), report.integrity ?
+    "已核对分片摘要和结构，未逐帧验证解码" : "仅校验结构，未逐帧验证解码");
   $("segments").replaceChildren();
   const preceding = new Map(gaps.map(g => [g.resume_ms, g]));
   segments.forEach((s, i) => {
@@ -354,6 +361,11 @@ $("report").onclick = () => {
   area.append(el("p", "", intro));
   area.append(el("p", "", report.keep_prefix ? "已启用断点前完整帧保留。标为「前缀」的行只包含断点前的完整块。" :
     "当前策略仅保留完整视频簇。"));
+  if (report.integrity) {
+    const {checked, mismatched} = report.integrity;
+    area.append(el("p", "", "按清单核对 SHA-256，共 " + checked + " 个分片，" +
+      (mismatched.length ? "已隔离摘要不符的分片 " + mismatched.join("、") : "全部匹配") + "。"));
+  }
   if (report.error) area.append(el("p", "", "诊断代码 " + report.error));
   if (report.missing.length) area.append(el("p", "", "缺少分片 " + report.missing.join("、")));
   for (const g of report.gaps) {
@@ -373,10 +385,10 @@ $("report").onclick = () => {
     }
     area.append(table);
   });
-  area.append(el("p", "", "本报告只记录结构校验。JSON 文件不包含文件名和视频载荷。"));
+  area.append(el("p", "", "结构与摘要检查无法代替解码验证。JSON 文件不包含文件名、分片摘要或视频载荷。"));
 };
 $("save").onclick = () => {
-  const data = { schema_version: 1, validation: "structure_only",
+  const data = { schema_version: 1, validation: report.integrity ? "structure_and_checksums" : "structure_only",
     error: report.error || null, report, exported: 0 };
   saveFile(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}), "webmrescue.json");
 };

@@ -1,13 +1,14 @@
 ///|
 /// A numbered capture. The directory is relative to the manifest file.
 /// One run of N characters denotes minimum zero-padding, not a maximum.
-#derive(FromJson)
+#derive(FromJson, ToJson)
 pub struct Manifest {
   mime : String
   sequence_base : Int32
   expected_count : Int32
   directory : String
   pattern : String
+  sha256 : Array[String]?
 }
 
 ///|
@@ -33,9 +34,13 @@ fn placeholder(pattern : String) -> (Int32, Int32)? {
 /// Reject ambiguous names, duplicate keys, invalid counts and path traversal.
 pub fn parse_manifest(text : String) -> Result[Manifest, String] {
   guard text.length() <= 65536 else { return Err("manifest_too_large") }
-  let m : Manifest = @json.from_json(
-    @json.parse(text, reject_duplicate_keys=true),
-  ) catch {
+  let raw = @json.parse(text, reject_duplicate_keys=true) catch {
+    _ => return Err("invalid_manifest")
+  }
+  if raw is Object(fields) && fields.get("sha256") is Some(Null) {
+    return Err("invalid_sha256")
+  }
+  let m : Manifest = @json.from_json(raw) catch {
     _ => return Err("invalid_manifest")
   }
   guard m.sequence_base >= 0 &&
@@ -52,6 +57,11 @@ pub fn parse_manifest(text : String) -> Result[Manifest, String] {
   let mime = m.mime.to_lower().replace_all(old=" ", new="")
   guard mime == "video/webm" || mime == "video/webm;codecs=vp8" else {
     return Err("unsupported_mime")
+  }
+  if m.sha256 is Some(values) {
+    guard values.length() == m.expected_count && values.iter().all(is_sha256) else {
+      return Err("invalid_sha256")
+    }
   }
   Ok(m)
 }

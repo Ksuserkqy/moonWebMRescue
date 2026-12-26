@@ -37,6 +37,7 @@ async function readReport(page) {
   await page.locator("#report").click();
   const summary = JSON.parse(await download(page, page.locator("#save")));
   await page.keyboard.press("Escape");
+  assert.equal(summary.validation, summary.report.integrity ? "structure_and_checksums" : "structure_only");
   return summary.report;
 }
 
@@ -211,6 +212,50 @@ test("folder imports respect manifest paths, numbering, gaps and invalid inputs"
   await page.locator("#sample").click();
   await page.locator("#summary").filter({hasText:"98 帧"}).waitFor();
   assert.equal(await page.locator("#slots button").count(), 16);
+  assert.deepEqual(faults, []);
+  await page.close();
+});
+
+test("Web Crypto and Node agree on a corrupted but structurally valid recording", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webmrescue-integrity-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  fs.cpSync(input, tmp, { recursive: true });
+  const build = spawnSync(process.execPath, [cli, "--manifest", "capture.json", "--print-checksummed-manifest"],
+    { cwd: tmp, encoding: "utf8" });
+  assert.equal(build.status, 0);
+  const spec = JSON.parse(build.stdout);
+  fs.writeFileSync(path.join(tmp, "capture.json"), build.stdout);
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  t.after(() => browser.close());
+  const { page, faults } = await open(browser, 1280, 720);
+  await page.setInputFiles("#folderInput", tmp);
+  const intact = await readReport(page);
+  assert.deepEqual(intact.integrity, {checked: 16, mismatched: []});
+  assert.equal(intact.segments[0].frames, 110);
+  const path7 = path.join(tmp, "chunks/007.bin");
+  const buf = fs.readFileSync(path7);
+  buf[Math.floor(buf.length / 2)] ^= 1;
+  fs.writeFileSync(path7, buf);
+  await page.setInputFiles("#folderInput", tmp);
+  for (const prefix of [false, true]) {
+    if (prefix) await page.locator("#prefix").check();
+    const run = spawnSync(process.execPath, [cli, "--manifest", "capture.json", "--json",
+      ...(prefix ? ["--keep-prefix"] : [])], { cwd: tmp, encoding: "utf8" });
+    const actual = await readReport(page);
+    assert.equal(run.status, 0);
+    assert.deepEqual(actual, JSON.parse(run.stdout).report);
+    assert.deepEqual(actual.integrity.mismatched, [7]);
+    assert.ok(!JSON.stringify(actual).includes(spec.sha256[0]));
+    assert.match(await page.locator(".gap").textContent(), /7 号摘要不符/);
+  }
+  fs.writeFileSync(path.join(tmp, "chunks/000.bin"), "wrong");
+  await page.setInputFiles("#folderInput", tmp);
+  assert.equal((await readReport(page)).error, "header_mismatch");
+  assert.equal(await page.locator(".segment").count(), 0);
+  fs.writeFileSync(path.join(tmp, "capture.json"), JSON.stringify({...spec, sha256:null}));
+  await page.setInputFiles("#folderInput", tmp);
+  await page.locator("#notice").filter({hasText:"sha256"}).waitFor();
+  assert.ok(await page.locator("#report").isDisabled());
   assert.deepEqual(faults, []);
   await page.close();
 });
