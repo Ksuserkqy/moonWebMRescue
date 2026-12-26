@@ -335,3 +335,101 @@ test "prefix policy never rescues finite, unanchored, or malformed input" {
   assert_eq(p.report.segments.length(), 1)
   assert_eq(p.report.segments[0].last_ms, 1)
 }
+
+///|
+fn predicted_cluster(ms : Byte) -> Bytes {
+  finite(b"\xe7\x81" + Bytes::make(1, ms) + replace(delta, 4, 0) + delta)
+}
+
+///|
+test "an uninterrupted VP8 chain can continue across Cluster and file boundaries" {
+  let first = head + cluster(0)
+  let second = predicted_cluster(4)
+  let chain = second + predicted_cluster(6) + cluster(8)
+  for i in 0..<chain.length() {
+    let chunks = [first + chain[:i].to_owned(), chain[i:].to_owned()]
+    let plan = recover(chunks)
+    assert_true(plan.report.gaps.is_empty())
+    assert_eq(plan.report.segments.length(), 1)
+    let segment = plan.report.segments[0]
+    assert_eq(segment.frames, 8)
+    assert_true(
+      segment.clusters.map(c => c.starts_with_keyframe) ==
+      [true, false, false, true],
+    )
+    assert_true(
+      plan.packets(0).unwrap().map(p => p.pts_ms).to_array() ==
+      [0, 1, 4, 5, 6, 7, 8, 9],
+    )
+    let found = plan.frame_at(6).unwrap()
+    assert_false(found.key)
+    assert_true(replay(chunks, found.source) == delta[6:].to_owned())
+    check_plan(chunks)
+  }
+}
+
+///|
+test "continuation requires adjacent accepted SimpleBlocks and cannot restart a segment" {
+  let left = head + cluster(0)
+  let right = predicted_cluster(6) + cluster(8)
+  // A previous timestamp alone is not evidence of uninterrupted decoding.
+  for
+    chunks in [
+      [left, b"", right],
+      [left + b"\x00" + right],
+      [left + b"\xec\x80" + right],
+      [left + finite(b"\xe7\x81\x03" + replace(key, 2, 0x82)) + right],
+      [left + predicted_cluster(1) + right],
+      [left + finite(b"\xe7\x81\x03" + delta) + right],
+      [
+        left +
+        finite(b"\xe7\x81\x03" + replace(delta, 4, 0) + b"\xa3\xfe") +
+        right,
+      ],
+    ] {
+    let plan = recover(chunks, keep_prefix=true)
+    assert_true(plan.report.segments.map(s => s.start_ms) == [0, 8])
+    assert_true(plan.frame_at(6) is None)
+    assert_eq(plan.report.gaps[0].resume_ms, Some(8))
+    check_plan(chunks)
+  }
+  assert_true(recover([head + predicted_cluster(0)]).output(0) is None)
+  let paired = finite(b"\xe7\x81\x00" + pair(key, key[6:].to_owned()))
+  let mixed = recover([alpha_header() + paired + right])
+  assert_true(mixed.frame_at(6) is None)
+}
+
+///|
+test "predicted live continuations respect opaque payloads, cuts, and overflowing sizes" {
+  let start = head + live(0)
+  let lead = marker + b"\xff\xe7\x81\x03"
+  let nested = cluster(4)
+  let block = replace(
+      replace(delta, 4, 0),
+      1,
+      (137 + nested.length()).to_byte(),
+    ) +
+    nested
+  let bytes = start + lead + block
+  let intact = recover([bytes + live(8)])
+  assert_true(
+    intact.report.segments[0].clusters.map(c => c.start_ms) == [0, 3, 8],
+  )
+  assert_eq(intact.report.segments[0].frames, 5)
+  for i in 1..<block.length() {
+    let plan = recover(
+      [start + lead + block[:i].to_owned(), b"", live(8)],
+      keep_prefix=true,
+    )
+    assert_true(plan.report.segments.map(s => s.frames) == [2, 2])
+  }
+  let cut = [bytes + b"\xa3\x40", b"", live(8)]
+  assert_true(recover(cut).report.segments.map(s => s.frames) == [2, 2])
+  let saved = recover(cut, keep_prefix=true)
+  assert_true(saved.report.segments.map(s => s.frames) == [3, 2])
+  assert_eq(saved.report.segments[0].clusters[1].boundary, "prefix")
+  assert_true(saved.output(0) == recover([bytes]).output(0))
+  let huge = b"\xa3\x01\xff\xff\xff\xff\xff\xff\xfe"
+  let bad = recover([bytes + huge], keep_prefix=true)
+  assert_eq(bad.report.segments[0].frames, 2)
+}

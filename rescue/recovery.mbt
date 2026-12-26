@@ -10,7 +10,7 @@ pub struct Source {
 }
 
 ///|
-/// Multiplexed continuation Clusters can start with audio or delta video.
+/// Continuation Clusters can start with delta video or, on dual tracks, audio.
 /// Every Segment starts at a video keyframe. A "prefix" ends at a complete
 /// block inside an interrupted live Cluster. last_ms is the final
 /// packet timestamp, never the duration or the exclusive end of playback.
@@ -306,6 +306,10 @@ fn Scan::scan(
       anchored = false
       continue
     }
+    // Only the active segment owns decoder history. Anchored boundaries
+    // and self.previous survive some rejections and cannot establish it.
+    let can_continue = !clusters.is_empty() &&
+      !clusters[clusters.length() - 1].alpha
     let (next, result) = candidate(
       b,
       pos,
@@ -313,6 +317,7 @@ fn Scan::scan(
       audio,
       progress,
       self.previous,
+      can_continue,
       anchored,
       at_eof,
       self.keep_prefix,

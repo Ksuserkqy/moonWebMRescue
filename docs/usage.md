@@ -74,7 +74,7 @@ moon run . -- --manifest private/capture.json --keep-prefix --json
 python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps --keep-prefix
 ```
 
-仅处理起点有连续边界证据、未声明长度且从关键帧开始的簇。逐块复核至最后一个完整块，把整段原始字节原样保留。透明帧必须保留完整 BlockGroup。缺片之后重新搜索到的第一个孤立标记不能直接启用此策略。有限长度簇、无效时间、非法保留长度或已经损坏的完整块仍会被拒绝。报告中 `keep_prefix` 表示选择的策略，`boundary: "prefix"` 标出实际保留的前缀，残留字节记为 `incomplete_tail`。若断点恰在块之间，就没有残留字节。
+仅处理起点有连续边界证据、未声明长度且能回溯到本段关键帧的簇。逐块复核至最后一个完整块，把整段原始字节原样保留。透明帧必须保留完整 BlockGroup。缺片之后重新搜索到的第一个孤立标记不能直接启用此策略。有限长度簇、无效时间、非法保留长度或已经损坏的完整块仍会被拒绝。报告中 `keep_prefix` 表示选择的策略，`boundary: "prefix"` 标出实际保留的前缀，残留字节记为 `incomplete_tail`。若断点恰在块之间，就没有残留字节。
 
 ### 清单与报告
 

@@ -77,6 +77,7 @@ fn parse_group(
   end : Int32,
   video : Video,
   previous : Int32,
+  can_continue : Bool,
   boundary : String,
   budget : Budget,
 ) -> Result[Group, Rejection] {
@@ -90,6 +91,7 @@ fn parse_group(
   let mut frames = 0
   let mut last_ms = previous
   let mut alpha = false
+  let mut starts_with_keyframe = false
   while p < end {
     guard budget.visit() else { return reject("scan_limit") }
     guard element(b, p, end) is Some(item) else {
@@ -134,8 +136,14 @@ fn parse_group(
     guard (flags & (if alpha { 0xf7 } else { 0x76 })) == 0 else {
       return reject("unsupported_flags")
     }
-    guard frames != 0 || (offset == 0 && key) else {
-      return reject("no_keyframe")
+    if frames == 0 {
+      guard offset == 0 else { return reject("invalid_timestamp") }
+      // A Cluster is a container boundary. A new segment, or the start of
+      // a paired alpha stream, still needs independent decoder state.
+      guard key || (can_continue && !alpha) else {
+        return reject("no_keyframe")
+      }
+      starts_with_keyframe = key
     }
     // Profile: nonnegative signed offsets, strictly increasing presentation time.
     guard offset < 32768 && offset <= 0x7fffffff - ms && ms + offset > last_ms else {
@@ -159,7 +167,7 @@ fn parse_group(
     alpha,
     progress: None,
     audio_packets: 0,
-    starts_with_keyframe: true,
+    starts_with_keyframe,
   })
 }
 
@@ -237,6 +245,7 @@ fn candidate(
   audio : Audio?,
   progress : AVProgress?,
   previous : Int32,
+  can_continue : Bool,
   anchored : Bool,
   at_eof : Bool,
   keep_prefix : Bool,
@@ -269,7 +278,17 @@ fn candidate(
   }
   let result = match audio {
     None =>
-      parse_group(b, pos, size.payload, end, video, previous, boundary, budget)
+      parse_group(
+        b,
+        pos,
+        size.payload,
+        end,
+        video,
+        previous,
+        can_continue,
+        boundary,
+        budget,
+      )
     Some(track) =>
       parse_av_group(
         b,
