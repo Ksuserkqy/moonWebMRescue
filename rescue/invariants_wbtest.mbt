@@ -179,3 +179,45 @@ test "borrow only validated output ranges, independent of report edits" {
     assert_true(plan.output(i) == Some(parts.header.to_owned() + bytes))
   }
 }
+
+///|
+test "a run of 65536 single-byte chunks preserves every byte and offset" {
+  let input = Bytes::makei(65536, i => ((131 * i + (i >> 8)) & 255).to_byte())
+  let chunks = Array::makei(input.length(), i => Bytes::make(1, input[i]))
+  let run = join_run(chunks, 0, 41)
+  assert_true(run.data == input)
+  for i in 0..<input.length() {
+    let (slot, offset) = run.locate(i)
+    assert_true(slot == 41 + i && offset == 0)
+  }
+}
+
+///|
+test "uneven runs at a nonzero base restart on either side of each gap" {
+  let chunks = [head[:1].to_owned(), head[1:].to_owned()]
+  let media = [cluster(0), cluster(9), cluster(17)]
+  for i, bytes in media {
+    if i != 0 {
+      chunks.push(b"")
+    }
+    // Split the marker and the last byte of the final video payload.
+    let last = bytes.length() - 1
+    chunks.push(bytes[:i + 1].to_owned())
+    chunks.push(bytes[i + 1:last].to_owned())
+    chunks.push(bytes[last:].to_owned())
+  }
+  let plan = recover(chunks, base=41)
+  assert_true(plan.report.missing == [46, 50])
+  assert_eq(plan.report.segments.length(), 3)
+  for i, bytes in media {
+    let segment = plan.report.segments[i]
+    assert_eq(segment.source.first_chunk, 43 + 4 * i)
+    assert_eq(segment.source.last_chunk, 45 + 4 * i)
+    assert_eq(segment.source.end_offset, 1)
+    assert_true(plan.output_parts(i).unwrap().media.equal_to_bytes(bytes))
+    let packet = plan.frame_at(segment.last_ms).unwrap()
+    assert_eq(packet.source.last_chunk, segment.source.last_chunk)
+    assert_eq(packet.source.end_offset, 1)
+  }
+  check_plan(chunks)
+}

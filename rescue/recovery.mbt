@@ -128,12 +128,19 @@ priv struct Run {
 }
 
 ///|
-fn Run::locate(self : Run, offset : Int32) -> (Int32, Int32) {
-  let i = match self.ends.binary_search(offset) {
+/// Find the chunk containing a byte and the run-relative start of that chunk.
+fn chunk_at(ends : Array[Int32], offset : Int32) -> (Int32, Int32) {
+  let i = match ends.binary_search(offset) {
     Ok(j) => j + 1
     Err(j) => j
   }
-  (self.first + i, if i == 0 { offset } else { offset - self.ends[i - 1] })
+  (i, if i == 0 { 0 } else { ends[i - 1] })
+}
+
+///|
+fn Run::locate(self : Run, offset : Int32) -> (Int32, Int32) {
+  let (i, start) = chunk_at(self.ends, offset)
+  (self.first + i, offset - start)
 }
 
 ///|
@@ -150,6 +157,45 @@ fn Run::source(self : Run, start : Int32, end : Int32) -> Source {
 }
 
 ///|
+/// On JS, Buffer::to_bytes copies the entire mutable staging array. Fill
+/// immutable bytes directly instead. Cache the current chunk so we consult
+/// the same boundary index as source lookup only when leaving its range.
+#cfg(target="js")
+fn merge_chunks(
+  chunks : Array[Bytes],
+  first : Int32,
+  ends : Array[Int32],
+  total : Int32,
+) -> Bytes {
+  let mut part = chunks[first]
+  let mut start = 0
+  Bytes::makei(total, i => {
+    if i < start || i >= start + part.length() {
+      let (slot, from) = chunk_at(ends, i)
+      part = chunks[first + slot]
+      start = from
+    }
+    part[i - start]
+  })
+}
+
+///|
+/// Keep bulk writes for the other backends.
+#cfg(not(target="js"))
+fn merge_chunks(
+  chunks : Array[Bytes],
+  first : Int32,
+  ends : Array[Int32],
+  total : Int32,
+) -> Bytes {
+  let buf = @buffer.Buffer(capacity=total)
+  for i in first..<(first + ends.length()) {
+    buf.write_bytesview(chunks[i][:])
+  }
+  buf.to_bytes()
+}
+
+///|
 fn join_run(chunks : Array[Bytes], first : Int32, base : Int32) -> Run {
   let ends = []
   let mut total = 0
@@ -163,11 +209,7 @@ fn join_run(chunks : Array[Bytes], first : Int32, base : Int32) -> Run {
   let data = if ends.length() == 1 {
     chunks[first]
   } else {
-    let buf = @buffer.Buffer(capacity=total)
-    for i in first..<(first + ends.length()) {
-      buf.write_bytesview(chunks[i][:])
-    }
-    buf.to_bytes()
+    merge_chunks(chunks, first, ends, total)
   }
   { data, first: base + first, ends, }
 }
