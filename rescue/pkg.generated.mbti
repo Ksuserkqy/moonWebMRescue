@@ -2,6 +2,7 @@
 package "Ksuserkqy/webmrescue/rescue"
 
 import {
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
@@ -74,11 +75,20 @@ pub fn Manifest::filename(Self, Int32) -> String?
 pub fn Manifest::recover(Self, Array[Bytes], observed? : Array[String]?, keep_prefix? : Bool) -> Result[Recovery, String]
 pub fn Manifest::with_sha256(Self, Array[String]) -> Result[Self, String]
 
+pub struct Packet {
+  stream : Stream
+  pts_ms : Int32
+  key : Bool
+  media_offset : Int32
+  payload : BytesView
+}
+
 pub struct Recovery {
   report : Report
   // private fields
 }
 pub fn Recovery::output(Self, Int32) -> Bytes?
+pub fn Recovery::packets(Self, Int32) -> Iter[Packet]?
 
 #derive(Eq, @json.ToJson)
 pub struct Report {
@@ -110,6 +120,13 @@ pub struct Source {
   last_chunk : Int32
   end_offset : Int32
   bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Stream {
+  VP8
+  Alpha
+  Opus
 }
 
 #derive(Eq, @json.ToJson)

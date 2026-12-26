@@ -167,6 +167,20 @@ let first : Bytes? = plan.output(0)
 
 [公开接口](rescue/pkg.generated.mbti)同时给出初始化数据、片段、视频簇和丢弃区的来源。字节范围左闭右开，首尾偏移分别相对于对应分片。样例第二段的范围为 `[3:900, 4:12194)`，标记的前两个字节位于 003。时间窗只使用被拒视频簇的可读时间码和下一次有效起点，无法确定的边界留空。`last_ms` 是最后一帧的时间戳，不代表播放结束时间。
 
+### 不落盘读取编码包
+
+`Recovery::packets(index)` 为指定片段创建一个独立迭代器，越界返回 `None`。数据借用已通过校验的连续区间，按需遍历，不建立全片逐帧索引。调用方持有字节视图期间，底层区间仍驻留内存。
+
+```mbt
+if plan.packets(0) is Some(packets) {
+  for packet in packets {
+    println("\{packet.pts_ms} ms, \{packet.payload.length()} bytes")
+  }
+}
+```
+
+`packet.stream` 区分 VP8 彩色帧、独立的 Alpha 帧和 Opus 包。Alpha 紧跟对应彩色帧，两者时间戳和关键帧标志一致，但解码器状态彼此独立。`media_offset` 从该段第一个 Cluster 标记开始计数，不含重建的文件头。原始字节位置可用片段来源和该偏移核对。迭代器直接读取已验证的媒体范围，编辑报告数组不会改变返回内容。
+
 ## 复用 Opus 包检查器
 
 [opus 包](opus/pkg.generated.mbti)是独立的纯 MoonBit 组件。在 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/opus"`。调用 `@opus.inspect_head(data[:])` 读取版本 1、映射族 0 的单声道或双声道 OpusHead。调用 `@opus.inspect_packet(data[:])` 检查普通的非自定界 Opus 包，取得帧数、每声道 48 kHz 采样数、填充长度及空帧数。两者在不满足支持范围时返回 `None`。该检查器不解码音频。

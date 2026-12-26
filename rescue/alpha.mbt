@@ -38,7 +38,7 @@ fn alpha_block(
   group : Element,
   video : Video,
   previous : Int32,
-) -> (Element, Bool)? {
+) -> (Element, Bool, Element)? {
   guard video.alpha_mode else { return None }
   let mut color = None
   let mut alpha = None
@@ -70,5 +70,5 @@ fn alpha_block(
     vp8(b, plane.payload, plane.end, !reference, video) else {
     return None
   }
-  Some((block, !reference))
+  Some((block, !reference, plane))
 }
