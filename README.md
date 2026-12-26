@@ -38,7 +38,7 @@ node tools/build-demo.mjs
 
 ### 处理自己的录屏
 
-把私人文件放进 Git 忽略的 `private/`。网页可直接选择 WebM 或含 `capture.json` 的分片目录。CLI 默认只读，仅显式指定 `--export` 才生成视频，遇到重名文件停止。
+把私人文件放进 Git 忽略的 `private/`。网页可选择 WebM 文件、含 `capture.json` 的目录或一组编号分片。CLI 默认只读，仅显式指定 `--export` 才生成视频，遇到重名文件停止。
 
 ```sh
 moon run . -- --input private/session.webm --json
@@ -48,7 +48,7 @@ moon run . -- --manifest private/capture.json --export --out-dir private/result
 moon run . -- --manifest private/capture.json --export --zip --out-dir private/bundle
 ```
 
-手里只有编号分片时，可用 [`--chunks DIR --range 首号:末号`](docs/usage.md#只有编号分片时) 指定原始范围，包含所有缺失编号。示例的 `0:4` 一共五个槽位。请用录制记录确认两端，避免把实际丢失的末片当成正常结束。
+手里只有编号分片时，在「打开录屏」中选择 `fixtures/chunks/` 即可试用。确认首号为 0，末号填 4，再点「确认并分析」。命令行可用 [`--chunks DIR --range 首号:末号`](docs/usage.md#只有编号分片时) 指定原始范围，包含所有缺失编号。示例的 `0:4` 一共五个槽位。请用录制记录确认两端，避免把实际丢失的末片当成正常结束。
 
 需要一次保存全部结果时，`--export --zip` 只生成 `webmrescue.zip`。其中每个 `recovered-N.webm` 都能单独打开，`webmrescue.json` 记录来源和跳过的时间窗。ZIP 未加密，含实际录屏内容。
 

@@ -8,7 +8,8 @@
 
 ### 只有编号分片的目录
 
-- 新增 `inspect_filenames` 和 `--chunks DIR --range 首号:末号`。确认原始范围后复用清单恢复逻辑，保留缺失槽位。已有清单、重复编号或混合命名会中止识别。
+- 网页可先检查目录中的文件名，再确认录制时的首尾编号。支持取消、缺首片诊断和明确的范围提示。
+- [#33](https://github.com/Ksuserkqy/moonWebMRescue/pull/33) 新增 `inspect_filenames` 和 `--chunks DIR --range 首号:末号`。确认原始范围后复用清单恢复逻辑，保留缺失槽位。已有清单、重复编号或混合命名会中止识别。
 
 ### 批量保存
 

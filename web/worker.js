@@ -8,20 +8,26 @@ async function sha256(bytes) {
   return Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
 }
 
-// File names are scoped to the explicitly chosen directory. Inspect only its
-// root manifest and the exact slots requested by the MoonBit resolver.
-async function readFolder(entries) {
-  const lookup = new Map(entries);
-  if (lookup.size !== entries.length) return "ambiguous_directory";
-  const manifest = lookup.get("capture.json");
-  if (!manifest) return "missing_manifest";
-  if (manifest.size > 65536) return "manifest_too_large";
+async function readManifest(manifest) {
+  if (manifest.size > 65536) return {error: "manifest_too_large"};
   const raw = await manifest.arrayBuffer();
   let text;
   try {
     text = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(raw);
-  } catch { return "invalid_utf8"; }
-  const spec = JSON.parse(webmRescue.manifest(text));
+  } catch { return {error: "invalid_utf8"}; }
+  return JSON.parse(webmRescue.manifest(text));
+}
+
+// Read only slots resolved by MoonBit. An actual manifest always wins.
+// With no manifest, require a second request carrying confirmed endpoints.
+async function readFolder(entries, bounds) {
+  const lookup = new Map(entries);
+  if (lookup.size !== entries.length) return "ambiguous_directory";
+  const manifest = lookup.get("capture.json");
+  if (!manifest && !bounds) return "missing_manifest";
+  const spec = manifest ? await readManifest(manifest) :
+    JSON.parse(webmRescue.numbered([...lookup.keys()].filter(name => !name.includes("/")),
+      bounds.first, bounds.last));
   if (spec.error) return spec.error;
   const path = spec.directory === "." ? "" : spec.directory + "/";
   if (path && !entries.some(([name]) => name.startsWith(path))) return "invalid_directory";
@@ -40,6 +46,10 @@ async function readFolder(entries) {
 self.onmessage = async ({ data }) => {
   const { id, action, index } = data;
   try {
+    if (action === "survey") {
+      const info = JSON.parse(webmRescue.numbered(data.names, -1, -1));
+      return self.postMessage({id, ...info});
+    }
     if (action === "trace") {
       const frame = JSON.parse(webmRescue.trace(index));
       return self.postMessage({id, trace:{requested_ms:index, frame}});
@@ -66,7 +76,7 @@ self.onmessage = async ({ data }) => {
     verification?.abort();
     report = null;
     if (action === "folder") {
-      const error = await readFolder(data.entries);
+      const error = await readFolder(data.entries, data.bounds);
       if (error) return self.postMessage({ id, error });
     } else if (action === "load") {
       chunks = data.chunks;

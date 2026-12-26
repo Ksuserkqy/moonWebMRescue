@@ -581,3 +581,88 @@ test("keyboard ZIP download includes only the current media, trace and decode sn
   assert.equal(next.decode, undefined);
   assert.deepEqual(faults, []);
 });
+
+test("bare folders require explicit bounds and never use a nested decoy or bypass capture.json", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webmrescue-bounds-"));
+  t.after(() => fs.rmSync(tmp, {recursive:true, force:true}));
+  const dir = path.join(tmp, "private-directory-name");
+  fs.mkdirSync(path.join(dir, "nested"), {recursive:true});
+  for (const n of [0,1,3,4]) {
+    fs.copyFileSync(path.join(root, "fixtures/chunks/00" + n + ".bin"),
+      path.join(dir, "cam-0" + (41 + n) + ".part"));
+  }
+  fs.writeFileSync(path.join(dir, "nested/cam-043.part"), "unrelated");
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
+  t.after(() => browser.close());
+  const {page, faults} = await open(browser, 920, 800);
+  const start = page.locator("#firstSlot"), end = page.locator("#lastSlot");
+  const accept = page.getByRole("button", {name:"确认并分析"});
+  const choose = async () => {
+    await page.setInputFiles("#folderInput", dir);
+    await accept.waitFor();
+    assert.equal(await start.inputValue(), "");
+    assert.equal(await end.inputValue(), "");
+    assert.ok(await accept.isDisabled());
+    assert.ok(await page.locator("#archive").isDisabled());
+    assert.ok(await page.locator("#report").isDisabled());
+    assert.equal(await page.locator(".segment").count(), 0);
+    assert.match(await page.locator("#details").textContent(), /4 个 cam-NNN.part/);
+  };
+  await choose();
+  await page.keyboard.press("Escape");
+  await page.locator("#summary").filter({hasText:"已取消"}).waitFor();
+  assert.equal(await page.locator("#firstSlot").count(), 0);
+  await choose();
+  await start.fill("42");
+  await end.fill("45");
+  assert.ok(await accept.isDisabled());
+  await start.fill("41");
+  for (const value of ["44", "45.0", "1e2", "-1", "99999999999", "65577"]) {
+    await end.fill(value);
+    assert.ok(await accept.isDisabled());
+  }
+  await end.fill("45");
+  assert.ok(await accept.isEnabled());
+  assert.match(await page.locator("#rangeStatus").textContent(), /共 5 片，缺 1 个文件/);
+  for (const width of [320,390,920]) {
+    await page.setViewportSize({width, height:740});
+    assert.ok(await page.locator("#dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
+    if (process.env.CAPTURE_DIR) {
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await page.screenshot({path:path.join(process.env.CAPTURE_DIR,"bounds" + width + ".png"),
+        animations:"disabled"});
+    }
+  }
+  await end.press("Enter");
+  await page.locator("#summary").filter({hasText:"20 帧"}).waitFor();
+  const known = spawnSync(process.execPath, [cli, "--json", "--chunks", dir, "--range", "41:45"],
+    {encoding:"utf8"});
+  assert.equal(known.status, 0, known.stderr);
+  const actual = await readSummary(page);
+  assert.deepEqual(actual, JSON.parse(known.stdout));
+  assert.deepEqual(actual.report.missing, [43]);
+  assert.equal(actual.report.segments[1].source.first_chunk, 44);
+  assert.ok(!JSON.stringify(actual).includes("private-directory-name"));
+  await page.locator("#prefix").check();
+  assert.deepEqual(await readReport(page), {...actual.report, keep_prefix:true});
+
+  await choose();
+  await start.fill("40");
+  await end.fill("46");
+  assert.match(await page.locator("#rangeStatus").textContent(), /首片缺失/);
+  await accept.click();
+  const absent = await readReport(page);
+  assert.equal(absent.error, "missing_header");
+  assert.deepEqual(absent.missing, [40,43,46]);
+  assert.ok(await page.locator("#archive").isDisabled());
+  assert.ok(!fs.existsSync(path.join(dir,"capture.json")));
+
+  fs.writeFileSync(path.join(dir, "other-0.bin"), "wrong");
+  await page.setInputFiles("#folderInput", dir);
+  await page.locator("#notice").filter({hasText:"多种命名"}).waitFor();
+  fs.writeFileSync(path.join(dir, "capture.json"), "{broken");
+  await page.setInputFiles("#folderInput", dir);
+  await page.locator("#notice").filter({hasText:"无法解析 capture.json"}).waitFor();
+  assert.equal(await page.locator("#firstSlot").count(), 0);
+  assert.deepEqual(faults, []);
+});
