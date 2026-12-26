@@ -5,8 +5,10 @@ extern "js" fn register(
   manifest : (String) -> String,
   inspect : (FixedArray[Bytes], Bool, FixedArray[String]) -> String,
   materialize : (Int32) -> Bytes,
+  begin : (Int32) -> Bool,
+  next : ((String, Int32, Bool, Bytes, Int32, Int32) -> Unit) -> Bool,
 ) -> Unit =
-  #| (manifest, inspect, materialize) => { globalThis.webmRescue = { manifest, inspect, materialize }; }
+  #| (manifest, inspect, materialize, begin, next) => { globalThis.webmRescue = { manifest, inspect, materialize, begin, next }; }
 
 ///|
 fn failure(code : String) -> String {
@@ -20,6 +22,7 @@ fn failure(code : String) -> String {
 fn main {
   let mut manifest : @rescue.Manifest? = None
   let mut current : @rescue.Recovery? = None
+  let mut cursor : Iter[@rescue.Packet]? = None
   register(
     fn(text) {
       let m = match @rescue.parse_manifest(text) {
@@ -36,6 +39,7 @@ fn main {
       result.stringify()
     },
     fn(raw, keep_prefix, digests) {
+      cursor = None
       current = None
       let chunks = Array::from_fixed_array(raw)
       let plan = match manifest {
@@ -61,6 +65,30 @@ fn main {
         return b""
       }
       bytes
+    },
+    fn(index) {
+      cursor = current.bind(plan => plan.packets(index))
+      cursor is Some(_)
+    },
+    fn(emit) {
+      guard cursor is Some(packets) && packets.next() is Some(packet) else {
+        return false
+      }
+      let stream = match packet.stream {
+        VP8 => "video"
+        Alpha => "alpha"
+        Opus => "audio"
+      }
+      let data = packet.payload
+      emit(
+        stream,
+        packet.pts_ms,
+        packet.key,
+        data.data(),
+        data.start_offset(),
+        data.length(),
+      )
+      true
     },
   )
 }

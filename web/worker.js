@@ -1,5 +1,6 @@
 // A single owner for each capture. Only this worker materializes media.
 let chunks = [];
+let report, verification;
 const observed = [];
 
 async function sha256(bytes) {
@@ -39,6 +40,17 @@ async function readFolder(entries) {
 self.onmessage = async ({ data }) => {
   const { id, action, index } = data;
   try {
+    if (action === "verify") {
+      verification?.abort();
+      verification = new AbortController();
+      const decode = await checkDecoding(report, verification.signal,
+        progress => self.postMessage({id, progress}));
+      return self.postMessage({ id, decode });
+    }
+    if (action !== "output") {
+      verification?.abort();
+      report = null;
+    }
     if (action === "folder") {
       const error = await readFolder(data.entries);
       if (error) return self.postMessage({ id, error });
@@ -48,6 +60,7 @@ self.onmessage = async ({ data }) => {
     if (action === "folder" || action === "load" || action === "simulate") {
       const parts = chunks.map((bytes, i) => i === index ? new Uint8Array() : bytes);
       const result = JSON.parse(webmRescue.inspect(parts, data.keepPrefix, observed));
+      report = result.report;
       self.postMessage({ id, ...result });
     } else if (action === "output") {
       const bytes = webmRescue.materialize(index);

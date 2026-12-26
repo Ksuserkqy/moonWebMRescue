@@ -83,7 +83,10 @@
           <label id="prefixPolicy"><input type="checkbox" id="prefix" disabled>保留断点前的完整帧</label>
           <output id="benefit" for="prefix"></output>
         </div>
-        <p class="footnote" id="validation"></p>
+        <div class="footnote">
+          <span id="validation" role="status" aria-live="polite"></span>
+          <button class="link" id="verify" title="逐帧验证所有片段，音频和透明度单独解码" hidden>验证解码</button>
+        </div>
       </section>
       <section class="analysis" aria-label="原始时间线与分片">
         <div class="heading">

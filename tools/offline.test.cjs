@@ -33,12 +33,16 @@ async function download(page, selector) {
   return fs.readFileSync(await file.path());
 }
 
-async function readReport(page) {
+async function readSummary(page) {
   await page.locator("#report").click();
   const summary = JSON.parse(await download(page, page.locator("#save")));
   await page.keyboard.press("Escape");
   assert.equal(summary.validation, summary.report.integrity ? "structure_and_checksums" : "structure_only");
-  return summary.report;
+  return summary;
+}
+
+async function readReport(page) {
+  return (await readSummary(page)).report;
 }
 
 test("offline previews, downloads and all simulated losses match the CLI", async t => {
@@ -329,6 +333,74 @@ test("built-in AV and alpha examples play and export the CLI bytes", async t => 
   assert.equal(await page.locator("#slots button").count(), 16);
   assert.ok(await page.locator("#sound").isHidden());
   assert.ok(await page.locator("#screen.checker").count() === 0);
+  assert.deepEqual(faults, []);
+  await page.close();
+});
+
+test("WebCodecs checks each recovered track and never reuses stale results", async t => {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  t.after(() => browser.close());
+  const { page, faults } = await open(browser, 1280, 800);
+  async function verify(state) {
+    await page.locator("#verify").click();
+    await page.waitForSelector("#validation[data-state]", { timeout: 20000 });
+    const summary = await readSummary(page);
+    assert.equal(summary.decode.engine, "WebCodecs");
+    assert.equal(summary.decode.status, state, JSON.stringify(summary.decode));
+    assert.equal(await page.locator("#validation").getAttribute("data-state"), state);
+    return summary;
+  }
+  for (const example of ["voyage", "av", "alpha"]) {
+    if (example !== "voyage") await page.locator("#examples").selectOption(example);
+    const {report, decode} = await verify("passed");
+    assert.equal(await page.locator(".caption .proof.passed").count(), 2);
+    assert.equal(decode.segments.length, 2);
+    for (const [i, result] of decode.segments.entries()) {
+      const segment = report.segments[i];
+      assert.equal(result.status, "passed");
+      assert.equal(result.video, segment.frames);
+      assert.equal(result.alpha, example === "alpha" ? segment.frames : 0);
+      assert.equal(result.audio, segment.audio?.packets || 0);
+      if (example === "av") {
+        assert.match(result.audio_clock, /^(packet_pts|sample_clock)$/);
+        assert.ok(result.max_audio_delta_us >= 0 && result.max_audio_delta_us <= 20000);
+      }
+    }
+    await page.locator("#verify").click();
+    assert.equal(await page.locator("#details .proof.passed").count(), 2);
+    await page.keyboard.press("Escape");
+    for (const width of [320, 800, 1366]) {
+      await page.setViewportSize({width, height:840});
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth &&
+        [...document.querySelectorAll(".caption,.footnote")].every(el => el.scrollWidth <= el.clientWidth + 1)),
+        example + " at " + width);
+    }
+  }
+  await page.locator("#examples").selectOption("voyage");
+  await page.locator("#verify").waitFor();
+  await page.evaluate(() => {
+    document.getElementById("verify").click();
+    document.querySelectorAll("#slots button")[8].click();
+  });
+  await page.locator("#summary").filter({hasText:"86 帧"}).waitFor();
+  assert.equal((await readSummary(page)).decode, undefined);
+  assert.equal(await page.locator(".caption .proof").count(), 0);
+  await page.locator("#prefix").check();
+  const plus = await verify("passed");
+  assert.equal(plus.decode.segments.reduce((n,s) => n + s.video, 0), 94);
+  await page.locator("#slots button").nth(0).click();
+  assert.equal((await readSummary(page)).decode, undefined);
+  assert.ok(await page.locator("#verify").isHidden());
+
+  // A valid WebM envelope and VP8 header, but only two bytes of compressed data.
+  // Structural acceptance must remain distinct from a decoder rejecting the frame.
+  const broken = Buffer.from("1a45dfa3874282847765626d18538067ff1549a966801654ae6b97" +
+    "ae95d781018381018685565f565038e086b08101ba81011f43b67595e78100" +
+    "a390810000803000009d012a01000100aabb", "hex");
+  await page.setInputFiles("#fileInput", {name:"broken.webm", mimeType:"video/webm", buffer:broken});
+  const rejected = await verify("failed");
+  assert.equal(rejected.report.segments[0].frames, 1);
+  assert.match(rejected.decode.segments[0].reason, /^(decoder|count)$/);
   assert.deepEqual(faults, []);
   await page.close();
 });

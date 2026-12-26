@@ -31,7 +31,7 @@ def main():
         run("moon", "test", "rescue", "opus", "--target", target, "--deny-warn")
     run("moon", "run", ".")
     run("moon", "build", "--target", "js", "--release")
-    run("node", "--test", "tools/cli.test.mjs")
+    run("node", "--test", "tools/cli.test.mjs", "tools/decode.test.mjs")
     run(sys.executable, "tools/opus_check.py")
     run("node", "tools/build-demo.mjs")
     with tempfile.TemporaryDirectory() as tmp:
