@@ -140,6 +140,19 @@ let first : Bytes? = plan.output(0)
 
 实现参考 [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html)（EBML）、[RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html)（Matroska）、[RFC 6386](https://www.rfc-editor.org/rfc/rfc6386.html)（VP8）、[W3C 录制规范](https://www.w3.org/TR/mediastream-recording/)和 [WebM 容器指南](https://www.webmproject.org/docs/container/)。
 
+## 资源上限与停止条件
+
+所有连续区间共用同一份计数，跨缺片搜索不会重新获得额度。超过以下任意一项时，返回诊断代码和已知缺片编号，清空待导出片段。CLI 退出码为 3，两个恢复策略都不会创建输出目录。
+
+| 代码 | 触发条件 |
+| --- | --- |
+| `header_limit` | EBML 头、Info 或 Tracks 任一超过 1 MiB，或首簇前的 Segment 子元素超过 4,096 个 |
+| `scan_limit` | 定位流式簇终点及解析块时，累计循环次数超过「有效输入字节数 + 1,024」与 4,194,304 中的较小值 |
+| `report_limit` | 媒体区扫描超过 32,768 次顶层迭代，或丢弃记录超过 4,096 条 |
+| `output_limit` | 超过 1,024 个输出片段，或需要重复写出的初始化数据合计超过 64 MiB |
+
+这些是当前内存实现的工程限制。遇到限制不表示录屏一定损坏。可用[边界回归](rescue/limits_wbtest.mbt)核对重叠候选、密集伪标记和大头部等情况。
+
 ## 许可证
 
 本项目采用 [MIT 许可证](LICENSE)。

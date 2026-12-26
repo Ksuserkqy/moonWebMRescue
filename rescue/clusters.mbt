@@ -57,6 +57,7 @@ fn parse_group(
   video : Video,
   previous : Int32,
   boundary : String,
+  budget : Budget,
 ) -> Result[Group, Rejection] {
   guard cluster_time(b, payload, end) is Some((ms, first)) else {
     return Err({ reason: "invalid_timecode", ms: None, })
@@ -69,6 +70,7 @@ fn parse_group(
   let mut last_ms = previous
   let mut alpha = false
   while p < end {
+    guard budget.visit() else { return reject("scan_limit") }
     guard element(b, p, end) is Some(item) else {
       return reject("invalid_block")
     }
@@ -150,9 +152,11 @@ fn live_end(
   payload : Int32,
   at_eof : Bool,
   keep_prefix : Bool,
+  budget : Budget,
 ) -> Result[(Int32, String), String] {
   let mut p = payload
   while p < b.length() {
+    guard budget.visit() else { return Err("scan_limit") }
     if b[p:].has_prefix(cluster_id) {
       return Ok((p, "next_cluster"))
     }
@@ -187,12 +191,13 @@ fn candidate(
   anchored : Bool,
   at_eof : Bool,
   keep_prefix : Bool,
+  budget : Budget,
 ) -> (Int32, Result[Group, Rejection]) {
   guard read_size(b, pos + 4, b.length()) is Some(size) else {
     return (pos + 1, Err({ reason: "invalid_size", ms: None, }))
   }
   let bounds = match size.value {
-    None => live_end(b, size.payload, at_eof, anchored && keep_prefix)
+    None => live_end(b, size.payload, at_eof, anchored && keep_prefix, budget)
     Some(_) =>
       match size.end(b.length()) {
         Some(end) => Ok((end, "size"))
@@ -206,7 +211,16 @@ fn candidate(
       return (if anchored { b.length() } else { pos + 1 }, Err({ reason, ms, }))
     }
   }
-  let result = parse_group(b, pos, size.payload, end, video, previous, boundary)
+  let result = parse_group(
+    b,
+    pos,
+    size.payload,
+    end,
+    video,
+    previous,
+    boundary,
+    budget,
+  )
   let next = if boundary == "prefix" {
     b.length()
   } else if anchored || result is Ok(_) {

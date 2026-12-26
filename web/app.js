@@ -12,6 +12,10 @@ const clockRange = s => time(s.start_ms) + " – " + time(s.last_ms);
 const spanText = s => "[" + s.first_chunk + ":" + s.first_offset + ", " +
   s.last_chunk + ":" + s.end_offset + ")";
 const issues = {
+  header_limit: "录制头的大小或元素数量超过限制。",
+  scan_limit: "解析次数达到上限，已停止扫描。",
+  report_limit: "扫描范围或异常位置过多，已停止分析。",
+  output_limit: "输出段数或重复头部的总大小超过限制。",
   missing_header: "录制头随首片丢失，无法验证轨道。请恢复首片或选择其他编号。",
   invalid_ebml: "缺少有效 WebM 录制头。请选择从录制开头保存的文件。",
   unsupported_tracks: "需要单路 VP8 视频。请检查是否包含音轨或其他编码。",
@@ -335,7 +339,8 @@ $("licenses").onclick = () => {
 };
 $("report").onclick = () => {
   const area = modal("恢复报告", true);
-  const intro = report.header ? "头部来自 " + spanText(report.header) + "。偏移从 0 开始，右端不计入范围。" :
+  const limited = report.error?.endsWith("_limit");
+  const intro = limited ? "已触发资源上限，所有待导出片段均已清空。" : report.header ? "头部来自 " + spanText(report.header) + "。偏移从 0 开始，右端不计入范围。" :
     "录制头不可用。";
   area.append(el("p", "", intro));
   area.append(el("p", "", report.keep_prefix ? "已启用断点前完整帧保留。标为「前缀」的行只包含断点前的完整块。" :

@@ -136,7 +136,23 @@ fn join_run(chunks : Array[Bytes], first : Int32, base : Int32) -> Run {
 }
 
 ///|
+/// Rejected, unanchored candidates can overlap. Charge all traversals to the
+/// same capture, including attempts from runs on the far side of a gap.
+priv struct Budget {
+  mut children : Int32
+  mut spans : Int32
+  mut discards : Int32
+}
+
+///|
+fn Budget::visit(self : Budget) -> Bool {
+  self.children -= 1
+  self.children >= 0
+}
+
+///|
 priv struct Scan {
+  budget : Budget
   keep_prefix : Bool
   segments : Array[Segment]
   media : Array[BytesView]
@@ -166,13 +182,24 @@ fn Scan::finish_gap(self : Scan, resume_ms : Int32?) -> Unit {
 }
 
 ///|
+fn Scan::limit(self : Scan) -> String? {
+  if self.budget.discards < 0 || self.budget.spans < 0 {
+    Some("report_limit")
+  } else if self.segments.length() > 1024 {
+    Some("output_limit")
+  } else {
+    None
+  }
+}
+
+///|
 fn Scan::scan(
   self : Scan,
   run : Run,
   offset : Int32,
   video : Video,
   at_eof : Bool,
-) -> Unit {
+) -> String? {
   let b = run.data
   let mut pos = offset
   let mut anchored = offset != 0
@@ -193,6 +220,7 @@ fn Scan::scan(
     frames = 0
   }
   fn discard(to : Int32, rejection : Rejection) -> Unit {
+    self.budget.discards -= 1
     if !clusters.is_empty() {
       finish(pos)
     }
@@ -210,6 +238,10 @@ fn Scan::scan(
     pos = to
   }
   while pos < b.length() {
+    self.budget.spans -= 1
+    if self.limit() is Some(reason) {
+      return Some(reason)
+    }
     if !b[pos:].has_prefix(cluster_id) {
       // Metadata is not media. Skip the entire element, including marker-like
       // data inside it, when a previous element established this boundary.
@@ -238,7 +270,11 @@ fn Scan::scan(
       anchored,
       at_eof,
       self.keep_prefix,
+      self.budget,
     )
+    if self.budget.children < 0 {
+      return Some("scan_limit")
+    }
     match result {
       Ok(g) => {
         self.finish_gap(Some(g.ms))
@@ -271,6 +307,7 @@ fn Scan::scan(
   if !clusters.is_empty() {
     finish(pos)
   }
+  self.limit()
 }
 
 ///|
@@ -324,6 +361,11 @@ pub fn recover(
     Err(reason) => return fail(reason)
   }
   let scan : Scan = {
+    budget: {
+      children: (available + 1024).min(4194304),
+      spans: 32768,
+      discards: 4096,
+    },
     keep_prefix,
     segments: [],
     media: [],
@@ -334,7 +376,10 @@ pub fn recover(
     previous: -1,
   }
   let mut index = first.ends.length()
-  scan.scan(first, header.end, header.video, index == chunks.length())
+  if scan.scan(first, header.end, header.video, index == chunks.length())
+    is Some(reason) {
+    return fail(reason)
+  }
   while index < chunks.length() {
     if chunks[index].is_empty() {
       scan.missing.push(base + index)
@@ -342,8 +387,17 @@ pub fn recover(
     } else {
       let run = join_run(chunks, index, base)
       index += run.ends.length()
-      scan.scan(run, 0, header.video, index == chunks.length())
+      if scan.scan(run, 0, header.video, index == chunks.length())
+        is Some(reason) {
+        return fail(reason)
+      }
     }
+  }
+  // A copied header is repeated once per output. Bound that expansion
+  // independently of media, which is always a subset of the input.
+  if header.init.length().to_int64() * scan.media.length().to_int64() >
+    67108864L {
+    return fail("output_limit")
   }
   scan.finish_gap(None)
   let error = if scan.segments.is_empty() { Some("no_keyframe") } else { None }
