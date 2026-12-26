@@ -19,6 +19,7 @@ pub struct Cluster {
   last_ms : Int32
   frames : Int32
   boundary : String
+  alpha : Bool
 }
 
 ///|
@@ -246,6 +247,7 @@ fn Scan::scan(
           last_ms: g.last_ms,
           frames: g.frames,
           boundary: g.boundary,
+          alpha: g.alpha,
         })
         frames += g.frames
         self.previous = g.last_ms

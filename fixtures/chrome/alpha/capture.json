@@ -1,0 +1,7 @@
+{
+  "mime": "video/webm;codecs=vp8",
+  "sequence_base": 0,
+  "expected_count": 18,
+  "directory": "chunks",
+  "pattern": "NNN.bin"
+}

@@ -20,6 +20,7 @@ pub struct Cluster {
   last_ms : Int32
   frames : Int32
   boundary : String
+  alpha : Bool
 }
 
 #derive(Eq, @json.ToJson)
@@ -85,6 +86,7 @@ pub struct Video {
   track : Int32
   width : Int32
   height : Int32
+  alpha_mode : Bool
 }
 
 // Type aliases

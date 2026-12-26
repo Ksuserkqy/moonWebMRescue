@@ -5,6 +5,7 @@ pub struct Video {
   track : Int32
   width : Int32
   height : Int32
+  alpha_mode : Bool
 }
 
 ///|
@@ -101,7 +102,7 @@ fn video_track(b : Bytes, tracks : Element) -> Video? {
   }
   let mut w = None
   let mut h = None
-  let mut alpha = false
+  let mut alpha = None
   guard settings.children(b, fn(e) {
       match e.id {
         0xb0 => {
@@ -114,8 +115,12 @@ fn video_track(b : Bytes, tracks : Element) -> Video? {
         }
         // Chromium may declare AlphaMode even for opaque SimpleBlocks.
         0x53c0 => {
-          guard !alpha && e.uint(b) is Some(0..<=1) else { return false }
-          alpha = true
+          guard alpha is None &&
+            e.uint(b) is Some(mode) &&
+            (mode == 0 || mode == 1) else {
+            return false
+          }
+          alpha = Some(mode == 1)
         }
         _ => ()
       }
@@ -129,7 +134,7 @@ fn video_track(b : Bytes, tracks : Element) -> Video? {
     height <= 16383 else {
     return None
   }
-  Some({ track: track_id, width, height, })
+  Some({ track: track_id, width, height, alpha_mode: alpha.unwrap_or(false), })
 }
 
 ///|
