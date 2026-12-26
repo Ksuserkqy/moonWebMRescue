@@ -16,7 +16,7 @@ python3 tools/verify.py
 
 | 环节 | 当前固定输入的结果 |
 | --- | --- |
-| MoonBit 格式检查、静态检查与测试 | JS 全量 52 项，Native、Wasm 和 Wasm GC 各 49 项纯库与示例测试 |
+| MoonBit 格式检查、静态检查与测试 | JS 全量 54 项，Native、Wasm 和 Wasm GC 各 51 项纯库与示例测试 |
 | Node.js 集成测试 | 11 项 CLI 测试与 2 项浏览器音频时钟测试 |
 | [无清单编号分片](usage.md#只有编号分片时) | 非零首号、缺首片、缺末片、混合命名与范围溢出。原始范围与清单一致时，两份报告和导出字节相同 |
 | [ZIP 独立读取](../tools/archive_check.py) | 五秒样例、双缺片的两种策略、音视频和透明度场景，共核对 12 段视频及 5 份报告的完整字节、目录与 CRC。重复打包结果相同 |
@@ -110,6 +110,29 @@ python3 tools/export_bench.py --baseline "$old/_build/js/release/build/webmrescu
 [测量脚本](../tools/export_bench.py)在同一次实验内复用生成的 1,200 帧视频，交替启动两个版本，每版 5 个独立进程。对照完整 JSON 与输出视频的 SHA-256，用 ffprobe 逐包比较原始时间和编码数据，再用 libvpx 解码。只统计 Node 进程的 `process.resourceUsage().maxRSS`，不含生成素材和验证的开销。
 
 在 macOS arm64、Node 24.18.0 和 FFmpeg 9.0.2 上，输入 48,923,250 字节，峰值中位数从 199.5 MiB 降至 102.0 MiB，降低 48.9%。不同平台、编码器、内存分配和分片布局会影响读数，CI 不设内存阈值。改进来自[分两次写出](library.md#分两次写出视频)。输入仍在内存中分析，相邻分片需要合并，浏览器创建 Blob 也有独立开销。
+
+## 分片目录的内存
+
+这次单独比较读入多片录屏的开销。基线 `fbd6961` 已包含上面的单文件导出优化，同时支持无清单目录。两个版本都通过相同的 `--chunks` 和 `--range` 读取编号分片。
+
+```sh
+moon build --target js --release
+prior=$(mktemp -d)
+git archive fbd6961 | tar -xf - -C "$prior"
+(cd "$prior" && moon build --target js --release)
+python3 tools/export_bench.py --fragmented --baseline "$prior/_build/js/release/build/webmrescue.js"
+```
+
+按字节数将同一份合成视频均分成 64 片，先测全部保留，再移除 25 和 41 号。每种情况各版本交替启动 5 次。除了逐包对照和独立解码，还按报告的首尾编号与偏移回读原始字节，验证每段的媒体部分与标注范围完全相同，范围内没有缺片。
+
+在同一台 macOS arm64 机器上，本次 48,924,274 字节输入的 Node 峰值内存中位数如下。缺口位置会改变最长连续区间的大小，测试结果仅适用于本次录制和分片方式。
+
+| 输入 | 独立输出 | 匹配视频包 | 优化前 | 优化后 | 降幅 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 64 片齐全 | 1 段 | 1,200 | 199.1 MiB | 153.0 MiB | 23.2% |
+| 缺少 25、41 号 | 3 段 | 1,022 | 168.3 MiB | 150.3 MiB | 10.7% |
+
+JS 目标用纯 MoonBit 的 `Bytes::makei` 生成连续区间。单片直接沿用原始字节，多片合并时省去一份等长的临时缓冲区。空槽立即结束当前区间。合并和帧来源定位共用一份分片边界索引，只有离开当前分片才重新查找。其余编译目标保留批量写入路径。[跨目标测试](../rescue/invariants_wbtest.mbt)逐一核对 65,536 个单字节分片的原始位置，还覆盖非零首号、多个缺口和跨片标记。
 
 ## 跨簇预测帧
 
