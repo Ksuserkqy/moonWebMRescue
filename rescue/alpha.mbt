@@ -32,7 +32,8 @@ fn alpha_data(b : Bytes, additions : Element) -> Element? {
 ///|
 /// This is deliberately limited to the observed Chrome muxer layout. Its
 /// non-key blocks carry the previous absolute PTS as an unsigned value.
-/// A keyframe must start both the color and alpha streams independently.
+/// Extract paired elements. The Cluster parser checks both VP8 tags before
+/// admitting a pair. The packet iterator only revisits admitted Clusters.
 fn alpha_block(
   b : Bytes,
   group : Element,
@@ -66,8 +67,7 @@ fn alpha_block(
       true
     }) &&
     color is Some(block) &&
-    alpha is Some(plane) &&
-    vp8(b, plane.payload, plane.end, !reference, video) else {
+    alpha is Some(plane) else {
     return None
   }
   Some((block, !reference, plane))

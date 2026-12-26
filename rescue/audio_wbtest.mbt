@@ -132,6 +132,13 @@ test "reject invalid Opus packets, flags, unknown tracks and skew" {
       sound(0) + key + sound(90) + sound(120) + replace(delta, 4, 130),
       key + sound(0) + sound(0) + tail,
       delta + sound(0) + tail,
+      replace(key, 6, 0x20) + sound(0) + tail,
+      replace(key, 5, 0x88) + sound(0) + tail,
+      key +
+      sound(0) +
+      sound(60) +
+      sound(120) +
+      replace(replace(delta, 4, 130), 6, 0x21),
       key + replace(delta, 4, 100) + sound(181) + sound(230),
       key +
       sound(0) +

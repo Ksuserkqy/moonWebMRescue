@@ -123,6 +123,38 @@ test "invalid blocks, tag mismatch, partition, frame size or time rejected" {
 }
 
 ///|
+test "hidden VP8 or invisible SimpleBlock never becomes a display frame" {
+  for
+    bad in [
+      replace(key, 6, 0x20) + delta,
+      key + replace(delta, 6, 0x21),
+      replace(key, 5, 0x88) + delta,
+      key + replace(delta, 5, 0x08),
+    ] {
+    let middle = finite(b"\xe7\x81\x04" + bad)
+    for prefix in [false, true] {
+      let plan = recover(
+        [head + cluster(0) + middle + cluster(8)],
+        keep_prefix=prefix,
+      )
+      assert_true(plan.report.segments.map(s => s.frames) == [2, 2])
+      assert_true(plan.frame_at(4) is None)
+      assert_true(plan.frame_at(5) is None)
+      assert_eq(plan.frame_at(8).unwrap().segment_index, 1)
+      assert_eq(
+        plan.report.gaps[0].discarded[0].reason,
+        "unsupported_invisible",
+      )
+      let tail = head + marker + b"\xff\xe7\x81\x00" + bad + b"\xa3"
+      assert_true(recover([tail], keep_prefix=prefix).output(0) is None)
+    }
+  }
+  // The discardable bit alone does not hide a picture.
+  let ok = head + finite(b"\xe7\x81\x00" + key + replace(delta, 5, 1))
+  assert_eq(recover([ok]).report.segments[0].frames, 2)
+}
+
+///|
 test "split within one file, no damaged leading bytes promoted to header" {
   let bad = finite(b"\xe7\x81\x02" + delta)
   let p = recover([head + cluster(0) + bad + cluster(4)])
