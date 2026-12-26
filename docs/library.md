@@ -1,0 +1,79 @@
+# MoonBit 库与输入边界
+
+[返回项目首页](../README.md) · [在线演示](https://ksuserkqy.github.io/moonWebMRescue/)
+
+以下命令均从仓库根目录运行。
+
+## 复用 MoonBit 恢复库
+
+在同一模块的 `moon.pkg` 中导入 `"Ksuserkqy/webmrescue/rescue"`。把每个序号放在一个槽位，缺片用空字节占位。分析不会写文件。
+
+```mbt
+let plan = @rescue.recover(chunks, base=0, keep_prefix=false)
+let report = plan.report
+let first : Bytes? = plan.output(0)
+```
+
+已解析的清单可调用 `manifest.recover(chunks, observed=Some(digests))`。由宿主为每个存在的槽位计算 SHA-256，缺片位置传空字符串。没有预期摘要则省略 `observed`。该接口会拒绝长度不一致或摘要缺失的观测值。
+
+[公开接口](../rescue/pkg.generated.mbti)同时给出初始化数据、片段、视频簇和丢弃区的来源。字节范围左闭右开，首尾偏移分别相对于对应分片。样例第二段的范围为 `[3:900, 4:12194)`，标记的前两个字节位于 003。时间窗只使用被拒视频簇的可读时间码和下一次有效起点，无法确定的边界留空。`last_ms` 是最后一帧的时间戳，不代表播放结束时间。
+
+### 在代码中定位一帧的原始字节
+
+[可运行示例](../examples/trace/)仅依赖纯 MoonBit 库。构建时嵌入四份实际存在的公开分片，运行时没有文件读写。
+
+```sh
+moon run examples/trace
+moon run examples/trace --target wasm-gc
+```
+
+`plan.frame_at(t_ms)` 在一段的首末视频帧时间内，返回原始时间不晚于查询值的最近一帧。片段索引从 0 开始。缺口、首帧之前和末帧之后都返回 `None`。例如 2,200 ms 位于缺口，3,150 ms 命中第二段的 3,000 ms 帧。该帧的 VP8 载荷是 004 分片的 `[15, 4193)`，共 4,178 字节。透明度另有 `alpha` 范围。位置索引按含视频帧的簇保存，定位时只在命中处附近读取包。
+
+### 不落盘读取编码包
+
+`Recovery::packets(index)` 为指定片段创建一个独立迭代器，越界返回 `None`。数据借用已通过校验的连续区间，按需遍历，不建立全片逐帧索引。调用方持有字节视图期间，底层区间仍驻留内存。
+
+```mbt
+if plan.packets(0) is Some(packets) {
+  for packet in packets {
+    println("\{packet.pts_ms} ms, \{packet.payload.length()} bytes")
+  }
+}
+```
+
+`packet.stream` 区分 VP8 彩色帧、独立的 Alpha 帧和 Opus 包。Alpha 紧跟对应彩色帧，两者时间戳和关键帧标志一致，但解码器状态彼此独立。`media_offset` 从该段第一个 Cluster 标记开始计数，不含重建的文件头。每个包的 `source` 直接给出载荷在原始分片内的范围，可能跨越多个相邻分片。迭代器直接读取已验证的媒体范围，编辑报告数组不会改变返回内容。
+
+## 复用 Opus 包检查器
+
+[opus 包](../opus/pkg.generated.mbti)是独立的纯 MoonBit 组件。在 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/opus"`。调用 `@opus.inspect_head(data[:])` 读取版本 1、映射族 0 的单声道或双声道 OpusHead。调用 `@opus.inspect_packet(data[:])` 检查普通的非自定界 Opus 包，取得帧数、每声道 48 kHz 采样数、填充长度及空帧数。两者在不满足支持范围时返回 `None`。该检查器不解码音频。
+
+```sh
+moon test opus --deny-warn
+moon build --target js --release
+python3 tools/opus_check.py
+```
+
+测试遍历 256 个 TOC 值，覆盖四种分帧方式、变长帧、连续填充及 120 毫秒上限。[独立对照](../tools/opus_check.py)将 3,098 组固定种子输入交给系统 libopus 和 MoonBit，比较有效性、帧数、时长、立体声标记、空帧和填充。规范依据为 [RFC 6716 §3](https://www.rfc-editor.org/rfc/rfc6716.html#section-3) 与 [RFC 7845 §5.1](https://www.rfc-editor.org/rfc/rfc7845.html#section-5.1)。
+
+## 实现与限制
+
+[io.mbt](../io.mbt) 读取清单或单文件，[main.mbt](../main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](../rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、视频尺寸与可选的 Opus 轨道。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
+
+支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock 或[配对透明度 BlockGroup](validation.md#真实浏览器录制实验)、一路 VP8 视频及可选的受限 Opus 音轨。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。默认在缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`。文件末尾无法证明原录制是否还有更多内容。单视频轨每簇首块须为零偏移关键帧，同一轨的块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。音频限[实测的 Chrome Opus 布局](audio.md)，不处理其他音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照见[验收说明](validation.md)。
+
+当前要求每个视频块对应一幅要显示的画面。检测到 [VP8 的 `show_frame=0`](https://www.rfc-editor.org/rfc/rfc6386.html#section-19.1) 或 [SimpleBlock 的 Invisible 标志](https://www.rfc-editor.org/rfc/rfc9559.html#section-10.2) 时，报告 `unsupported_invisible` 并跳过相应视频簇。隐藏帧可能被后续画面引用，不能只删除这一帧。单轨、透明度与双轨共用此限制。
+
+实现参考 [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html)（EBML）、[RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html)（Matroska）、[RFC 6386](https://www.rfc-editor.org/rfc/rfc6386.html)（VP8）、[W3C 录制规范](https://www.w3.org/TR/mediastream-recording/)和 [WebM 容器指南](https://www.webmproject.org/docs/container/)。
+
+## 资源上限与停止条件
+
+所有连续区间共用同一份计数，跨缺片搜索不会重新获得额度。超过以下任意一项时，返回诊断代码和已知缺片编号，清空待导出片段。CLI 退出码为 3，两个恢复策略都不会创建输出目录。
+
+| 代码 | 触发条件 |
+| --- | --- |
+| `header_limit` | EBML 头、Info 或 Tracks 任一超过 1 MiB，或首簇前的 Segment 子元素超过 4,096 个 |
+| `scan_limit` | 定位流式簇终点及解析块时，累计循环次数超过「有效输入字节数 + 1,024」与 4,194,304 中的较小值 |
+| `report_limit` | 媒体区扫描超过 32,768 次顶层迭代，或丢弃记录超过 4,096 条 |
+| `output_limit` | 超过 1,024 个输出片段，或需要重复写出的初始化数据合计超过 64 MiB |
+
+这些是当前内存实现的工程限制。遇到限制不表示录屏一定损坏。可用[边界回归](../rescue/limits_wbtest.mbt)核对重叠候选、密集伪标记和大头部等情况。

@@ -1,0 +1,35 @@
+# 更新记录
+
+[项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
+
+## 开发中 · 2026-12-26
+
+以下工作已合入主分支。按功能归组，各组内从新到旧排列。
+
+### 画面来源与独立验证
+
+- [#26](https://github.com/Ksuserkqy/moonWebMRescue/pull/26) 检查 VP8 的显示位和容器的不可见标志。隐藏参考帧不再计入可见画面或时间定位。
+- [#25](https://github.com/Ksuserkqy/moonWebMRescue/pull/25) 支持对新录制的双轨合成素材进行逐片缺失实验。CI 增加分片位置改变的对照。
+- [#24](https://github.com/Ksuserkqy/moonWebMRescue/pull/24) 实现 [#23](https://github.com/Ksuserkqy/moonWebMRescue/issues/23) 的多处缺片模拟、可分享场景与 65,536 种组合验证。
+- [#21](https://github.com/Ksuserkqy/moonWebMRescue/pull/21)、[#20](https://github.com/Ksuserkqy/moonWebMRescue/pull/20) 库、网页和 CLI 可用原始毫秒数反查分片编号与帧载荷位置。
+- [#19](https://github.com/Ksuserkqy/moonWebMRescue/pull/19)、[#18](https://github.com/Ksuserkqy/moonWebMRescue/pull/18) 引入只读包迭代器与浏览器逐段解码。单列视频、透明度和 Opus 的解码证据。
+
+### 浏览器与命令行
+
+- [#22](https://github.com/Ksuserkqy/moonWebMRescue/pull/22) 验收通过后自动发布仅含合成帆船样例的单文件网页，可保存到本地。
+- [#17](https://github.com/Ksuserkqy/moonWebMRescue/pull/17) 完整离线版可切换帆船、双轨和透明度录制。
+- [#14](https://github.com/Ksuserkqy/moonWebMRescue/pull/14)、[#13](https://github.com/Ksuserkqy/moonWebMRescue/pull/13) 支持目录导入和传输前保存的 SHA-256 清单，单独隔离不匹配分片。
+- [#11](https://github.com/Ksuserkqy/moonWebMRescue/pull/11)、[#8](https://github.com/Ksuserkqy/moonWebMRescue/pull/8)、[#7](https://github.com/Ksuserkqy/moonWebMRescue/pull/7) 加入合成帆船录制、断网预览、缺片切换与两种保留策略的比较。
+- [#2](https://github.com/Ksuserkqy/moonWebMRescue/pull/2) 支持自定义分片清单、单个 WebM、JSON 报告和拒绝覆盖的批量导出。
+
+### MoonBit 库与复现实验
+
+- [#16](https://github.com/Ksuserkqy/moonWebMRescue/pull/16)、[#15](https://github.com/Ksuserkqy/moonWebMRescue/pull/15) 增加独立 Opus 检查库及受限 Chrome VP8 + Opus 双轨恢复，核对原始时间、图像和预热后的音频样本。
+- [#12](https://github.com/Ksuserkqy/moonWebMRescue/pull/12) 限制重叠扫描、报告规模、输出数量和重复头部大小。
+- [#10](https://github.com/Ksuserkqy/moonWebMRescue/pull/10)、[#9](https://github.com/Ksuserkqy/moonWebMRescue/pull/9) 加入可选的流式簇完整前缀和两组 FFmpeg 直接封装对照。
+- [#6](https://github.com/Ksuserkqy/moonWebMRescue/pull/6)、[#5](https://github.com/Ksuserkqy/moonWebMRescue/pull/5) 接入四目标 CI，穷举最小样例的连续缺口，修复首个簇标记只剩部分字节时的误判。
+- [#4](https://github.com/Ksuserkqy/moonWebMRescue/pull/4)、[#3](https://github.com/Ksuserkqy/moonWebMRescue/pull/3)、[#1](https://github.com/Ksuserkqy/moonWebMRescue/pull/1) 将初始化、视频簇和来源校验提取为纯 MoonBit 库，支持 MediaRecorder 流式簇与配对透明度块。
+
+### 初始版本
+
+[原型与五秒样例](https://github.com/Ksuserkqy/moonWebMRescue/commit/c2356f1) · [MIT 许可](https://github.com/Ksuserkqy/moonWebMRescue/commit/cc0a945)

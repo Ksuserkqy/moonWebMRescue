@@ -1,0 +1,51 @@
+# WebMRescue
+
+[Try the demo](https://ksuserkqy.github.io/moonWebMRescue/) · [MoonBit example](../examples/trace/) · [中文](../README.md) · [MIT](../LICENSE)
+
+When a browser recording is uploaded in numbered chunks, a missing upload can leave half a video frame at either edge of a gap. WebMRescue finds independently playable segments, retains original timestamps and exposes the source byte range of each encoded packet. It cannot reconstruct lost bytes.
+
+## Try a failure case
+
+Use recent Chrome. The demo starts with chunk 07 missing from a synthetic MediaRecorder capture. Click either segment to preview the exact exported bytes. Switch to 08, then enable the checkbox immediately above the decode status. The frame count should increase from 86 to 94. The public site contains only the sailboat sample. Processing happens in a local worker.
+
+[Two gaps](https://ksuserkqy.github.io/moonWebMRescue/#missing=3,9) yield three segments with 12, 24 and 38 frames. The report button opens a timestamp lookup. At 2000 ms there is no retained frame. At 3000 ms the most recent retained frame has a presentation timestamp of 2933 ms. Its compressed payload occupies bytes [6, 11766) of chunk 06. [Remove the first chunk](https://ksuserkqy.github.io/moonWebMRescue/#missing=0) to see why the tool refuses to export without a trusted header.
+
+## Local use
+
+Install [MoonBit](https://www.moonbitlang.com/download/) and Node.js 24. Run the following from the project root.
+
+```sh
+moon test --deny-warn
+moon run .
+moon run . -- --trace-ms 3150 --json
+moon run examples/trace --target wasm-gc
+node tools/build-demo.mjs
+```
+
+The CLI uses a different five-second fixture. Chunk 002 is missing. The first cluster ID after the gap spans chunks 003 and 004. Expect two ten-frame segments with a missing interval of [2000, 3000) ms. Open `_build/webmrescue.html` offline for the sailboat, audio and transparency demos.
+
+To inspect your own file or numbered capture, keep it in the ignored `private/` directory. Export requires an explicit flag. Existing output files are never overwritten.
+
+```sh
+moon run . -- --input private/clip.webm --json
+moon run . -- --manifest private/capture.json --export --out-dir private/out
+```
+
+Start from the [manifest](../fixtures/capture.json). Keep every original sequence number. An empty or absent file marks a hole. The optional `--keep-prefix` policy accepts complete blocks before an interruption only in an anchored, unknown-size, video-only cluster. When you have the complete capture before transmission, `--print-checksummed-manifest` writes an optional SHA-256 manifest to stdout. Store it separately and use it as trusted input after transmission.
+
+## Embed the library
+
+Import `"Ksuserkqy/webmrescue/rescue"` in a package within this module. The [runnable client](../examples/trace/) demonstrates the [public API](../rescue/pkg.generated.mbti) without runtime file access. The recovery plan exposes a structured report, on-demand output, borrowed packet iterators and timestamp lookup. The [Opus inspector](../opus/pkg.generated.mbti) is independently reusable.
+
+Supported inputs are millisecond WebM, one VP8 track, a restricted paired VP8 alpha layout or the tested Chrome VP8 + Opus layout with 60 ms packets. Every retained video block must request a displayed picture. Clusters with hidden reference pictures are skipped. The first two audio packets in each segment serve as decoder warm-up and may sound different. The current in-memory implementation accepts up to 256 MiB and 65,536 slots. VP9, AV1 and arbitrary Matroska layouts are outside this profile.
+
+## Verify independently
+
+```sh
+python3 tools/verify.py
+python3 tools/gap_matrix.py --full
+```
+
+The full suite also requires Python 3.10+, a C compiler, FFmpeg with libvpx, ffprobe and libopus. CI runs the core on four MoonBit targets and exercises both HTML builds in offline Chrome. The optional second command checks all 65,536 subsets of the 16-chunk synthetic sample under two recovery policies.
+
+A structurally valid packet can fail to decode. A decoded picture can still differ from the source. The offline browser reports its WebCodecs findings separately from structure and checksums. The reference suite checks original packet times and payloads with independent tools. See [measurements](measurements.md) for the trade-off between coverage and fidelity.

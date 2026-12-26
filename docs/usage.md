@@ -1,0 +1,102 @@
+# 本地录屏恢复使用指南
+
+[返回项目首页](../README.md) · [在线演示](https://ksuserkqy.github.io/moonWebMRescue/)
+
+以下命令均从仓库根目录运行。
+
+## 离线体验
+
+自行构建需要 MoonBit 与 Node.js 24。用新版 Chrome 打开单文件演示。可从 [GitHub Actions 最近一次成功的 main 构建](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) 下载并解压 `WebMRescue-offline`（GitHub 登录后下载），或在仓库根目录自行构建。
+
+```sh
+node tools/build-demo.mjs
+```
+
+打开 `_build/webmrescue.html`，无需启动服务器。默认缺少 7 号分片。播放两段结果，点击 8 号，保留帧数变为 86。勾选「保留断点前的完整帧」，观察结果增至 94 帧。点击 0 号和「恢复全部」，预期依次保留 0 和 110 帧。点击「查看报告」检查来源，点击片段旁的下载图标保存 WebM。可在「打开录屏」中选择一个 WebM 文件或包含 `capture.json` 的分片文件夹。页面使用和 CLI 相同的 MoonBit 库，不上传视频。详见[工作台说明](../web/PRODUCT.md)。
+
+标题旁的下拉框还能切换另外两组 Chrome 录制。两个示例也从缺少 7 号分片开始。
+
+| 示例 | 预期结果 | 可以检查的细节 |
+| --- | --- | --- |
+| 双轨 | 57 帧视频，63 个音频包 | 默认静音，可用播放器的扬声器按钮开启短脉冲，报告中能看到音轨预热位置 |
+| 透明 | 58 帧视频 | 方格衬底透过半透明区域可见，导出的 WebM 保留透明度附加块 |
+
+点击「验证解码」，浏览器会为每段重新创建解码器，逐帧检查视频和透明度，对双轨样例还会检查音频采样与时间。默认帆船样例的两段应分别解出 48 和 50 帧。点击「查看明细」核对每段结果。切换缺片、策略或输入会清除上一次验证。JSON 中可选的 `decode` 单独记录解码结果，`validation` 仍只描述结构与摘要。解码成功无法证明内容与原片一致。
+
+## 分析自己的录屏
+
+将私人数据留在本地被忽略的 `private/` 目录。命令行接受一个 WebM 文件或一份清单。默认只读。
+
+```sh
+moon run . -- --help
+moon run . -- --input private/session.webm --json
+moon run . -- --manifest private/capture.json
+moon run . -- --manifest private/capture.json --export --out-dir private/result
+```
+
+### 从播放时间反查原始字节
+
+在「查看报告」中输入原始毫秒数，点「定位帧来源」。默认值取自打开报告时的播放进度。网页和 CLI 都用 MoonBit 的 `frame_at`，下载的 JSON 可附带本次查询。修改输入框、关闭报告或更换录制后清除查询结果。
+
+```sh
+moon run . -- --trace-ms 2200 --json
+moon run . -- --trace-ms 3150
+```
+
+`--trace-ms` 接受 0 到 2,147,483,647 之间、最多 10 位的十进制整数。JSON 中 `trace.requested_ms` 是查询时间，`trace.frame.pts_ms` 是实际命中的帧时间。输入 2,200 时，缺口内的 `trace.frame` 为 null。输入 3,150 时，应命中片段 2 的 3,000 ms 关键帧，载荷范围为 `[4:15, 4:4193)`。命令行的退出状态取决于恢复与导出结果，查询未命中不会把成功的恢复变成失败。
+
+### 直接打开分片文件夹
+
+在 Chrome 的离线页面中点击「打开录屏 → 选择分片文件夹」，选择包含 `capture.json` 的目录。例如选择仓库中的 `fixtures/`，应报告缺少 2 号，得到各 10 帧的两段。也可以选择 `fixtures/chrome/voyage/` 读取完整的 110 帧。目录导入会按实际文件分析，切换缺片位置的按钮仅用于内置示例。
+
+浏览器会列出所选目录内的文件。页面只读取根目录 `capture.json` 与按清单精确匹配的分片内容，其他子目录中的同名文件不会填补缺口。文件名区分大小写。空目录不会出现在浏览器文件列表中，清单指向空子目录时会提示检查目录。若浏览器不支持选择文件夹，可使用 CLI 的 `--manifest` 选项。
+
+### 可选的分片完整性核对
+
+在**发送之前**，对完整、可信的源分片运行以下命令。输出是一份带 `sha256` 数组的规范化清单，仅含本项目识别的字段。命令只打印到标准输出，不写文件。已有摘要、缺片、空文件或超过 64 KiB 的新清单都会被拒绝。
+
+```sh
+moon run . -- --manifest fixtures/chrome/voyage/capture.json --print-checksummed-manifest
+```
+
+将生成的清单作为可信副本单独保存，保持分片目录的相对位置。恢复时在 CLI 指定该清单，或将它命名为 `capture.json` 后通过浏览器的目录入口打开。每个原始槽位对应一个 64 位十六进制 SHA-256 值。Node 使用内置 crypto，浏览器使用 Web Crypto。两端都在解析媒体前核对实际存在的分片。摘要不符就整片隔离，首片不符则不导出。
+
+- `report.missing` 列出缺失或为空的分片。启用摘要时，`report.integrity.checked` 为实际核对数量，`report.integrity.mismatched` 和 `gaps[].mismatched` 标出被隔离的编号。报告不会回显摘要或路径。
+- 仅凭分片当前内容重新生成摘要无法发现过去的损坏。应另行保护可信清单。摘要核对不证明清单来源，也不能证明录制时的内容可解码。未提供清单摘要时继续使用结构检查。
+- 回归会翻转帆船 007.bin 的一个载荷比特。仅检查结构时仍可见 110 帧。使用原始摘要时，恢复结果与缺少 7 号时逐字节相同。用 `node --test tools/cli.test.mjs` 和 `node tools/offline.test.cjs` 复测。
+
+### 可选保留断点前的完整块
+
+默认只接受能确定结束位置的完整视频簇。对 Chrome 流式录制，加入 `--keep-prefix` 可在缺片或文件截断处多保留一些帧。
+
+```sh
+moon run . -- --manifest private/capture.json --keep-prefix --json
+python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps --keep-prefix
+```
+
+仅处理起点有连续边界证据、未声明长度且从关键帧开始的簇。逐块复核至最后一个完整块，把整段原始字节原样保留。透明帧必须保留完整 BlockGroup。缺片之后重新搜索到的第一个孤立标记不能直接启用此策略。有限长度簇、无效时间、非法保留长度或已经损坏的完整块仍会被拒绝。报告中 `keep_prefix` 表示选择的策略，`boundary: "prefix"` 标出实际保留的前缀，残留字节记为 `incomplete_tail`。若断点恰在块之间，就没有残留字节。
+
+### 清单与报告
+
+清单示例见 [capture.json](../fixtures/capture.json)。`directory` 指向清单所在目录下的一级子目录，也可填 `.`。`pattern` 中连续的 1–10 个 N 表示最小补零位数，例如 `cam-NNN.part`。`sequence_base` 是第一个编号，`expected_count` 是包括缺片的总槽位数。清单为 UTF-8 JSON，最大 64 KiB，`mime` 可填 `video/webm`、`video/webm;codecs=vp8` 或 `video/webm;codecs=vp8,opus`。空文件视为缺片，路径越界、符号链接、非法清单或读失败会中止。
+
+`--json` 将一份 JSON 报告写入标准输出。顶层含 `schema_version`、`validation`（`structure_only` 或 `structure_and_checksums`）、`error`、`exported`（成功写出的文件数）和 `report`（未能读取输入时为 null）。`report.segments` 逐簇列出字节来源，`report.gaps` 列出缺片与丢弃原因，未知时间字段省略。报告不含文件路径或视频载荷。退出码 0 表示至少一段通过结构检查且请求的导出完成，2 表示参数或读取错误，3 表示无有效片段，4 表示写入失败。
+
+```sh
+moon run . -- --json
+moon build --target js --release
+node --test tools/cli.test.mjs
+```
+
+## 导出并复核
+
+```sh
+moon run . -- --export
+python3 tools/compare.py
+```
+
+第一条命令在仓库根目录创建 recovered-1.webm 和 recovered-2.webm。导出预检整批目标，再逐个排他创建。遇到同名文件会停止，写入失败时尝试清理本批新建文件。突然断电或强制终止仍可能留下未写完的文件。重新导出前请先将上次的结果移到其他目录。
+
+第二条命令可选，需安装 Python 3、FFmpeg 和 ffprobe。它会对两段结果做解码检查，逐帧对比时间戳和压缩数据摘要，再试一次直接拼接剩余字节的对照实验。
+
+在 FFmpeg 9.0.2 上，本样例恢复的 20 帧均与原片一致。直接拼接后封装得到 21 帧，其中第 2 秒有一帧与原片不符。对照输入存在刻意制造的损坏，可能出现 EBML 解析错误，具体表现取决于 FFmpeg 版本。

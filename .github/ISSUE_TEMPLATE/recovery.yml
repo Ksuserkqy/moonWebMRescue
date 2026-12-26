@@ -1,0 +1,30 @@
+name: 报告恢复差异
+description: 通过内置示例或最小合成录制复现边界、播放、解码或来源问题
+body:
+  - type: markdown
+    attributes:
+      value: |
+        这里是公开讨论区。请用合成数据描述问题，避免粘贴私人录屏、原始路径或身份信息。
+        [运行示例](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/demo.md) · [支持范围](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md)
+  - type: input
+    id: build
+    attributes:
+      label: 使用环境
+      description: 使用演示网址或提交编号，并注明浏览器、系统或命令行工具版本。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请给出样例、缺少的编号、保留策略和具体操作。
+      placeholder: 使用帆船示例，选 03 和 09，关闭前缀，查询 3000 毫秒。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期结果和实际结果
+      description: 可提供片段数量、原始时间、错误代码和解码状态。若有对照，请说明如何核对。
+    validations:
+      required: true
