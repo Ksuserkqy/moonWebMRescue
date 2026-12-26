@@ -31,4 +31,6 @@ jobs:
       - name: Check public interfaces
         run: |
           moon info
-          git diff --exit-code -- '*.mbti'
+          # Ignore only differences in the compiler's generated banner.
+          git diff --exit-code -I'^// Generated ' -- '*.mbti'
+          test -z "$(git ls-files --others --exclude-standard -- '*.mbti')"
