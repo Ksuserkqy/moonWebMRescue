@@ -18,6 +18,7 @@ const issues = {
   invalid_info: "录制信息无效，或时间单位不是毫秒。",
   no_keyframe: "没有找到能从关键帧独立起播的完整视频簇。",
   truncated_live_cluster: "流式视频簇被截断",
+  incomplete_tail: "丢弃末尾的残缺字节",
   truncated_cluster: "视频簇被截断",
   unconfirmed_end: "无法确认簇的结束位置",
   unframed_bytes: "有效起点之前的残余字节",
@@ -78,7 +79,7 @@ function request(action, index, chunks) {
   return new Promise((resolve, reject) => {
     const id = ++task;
     pending.set(id, {resolve, reject});
-    worker.postMessage({ id, action, index, chunks, base: 0 },
+    worker.postMessage({ id, action, index, chunks, base: 0, keepPrefix: $("prefix").checked },
       chunks ? chunks.map(data => data.buffer) : []);
   });
 }
@@ -194,6 +195,10 @@ function render() {
   $("meta").textContent = (sample ? "Chrome MediaRecorder  ·  " : "") + metadata;
   $("summary").textContent = segments.length ?
     segments.length + " 个独立片段，共保留 " + total + " 帧" : "没有可导出的片段";
+  const extra = segments.reduce((n, s) => n + s.clusters.reduce((sum, c) =>
+    sum + (c.boundary === "prefix" ? c.frames : 0), 0), 0);
+  $("benefit").textContent = report.keep_prefix ? (extra ? "多保留 " + extra + " 帧" : "无新增帧") : "";
+  $("prefix").disabled = false;
   $("validation").replaceChildren(icon("info"), "仅校验结构，未逐帧验证解码");
   $("segments").replaceChildren();
   const preceding = new Map(gaps.map(g => [g.resume_ms, g]));
@@ -321,6 +326,7 @@ $("guide").onclick = () => {
     "示例来自 Chrome 对原创帆船动画的录制。默认移除第 7 号分片。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「打开录屏」支持单路 VP8 WebM 文件，最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
+    "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
     "每段单独下载，保留原始视频簇。结构校验不能证明每一帧都能解码。请使用项目的 FFmpeg 对照命令独立复核。",
   ]) area.append(el("p", "", text));
 };
@@ -332,6 +338,8 @@ $("report").onclick = () => {
   const intro = report.header ? "头部来自 " + spanText(report.header) + "。偏移从 0 开始，右端不计入范围。" :
     "录制头不可用。";
   area.append(el("p", "", intro));
+  area.append(el("p", "", report.keep_prefix ? "已启用断点前完整帧保留。标为「前缀」的行只包含断点前的完整块。" :
+    "当前策略仅保留完整视频簇。"));
   if (report.error) area.append(el("p", "", "诊断代码 " + report.error));
   if (report.missing.length) area.append(el("p", "", "缺少分片 " + report.missing.join("、")));
   for (const g of report.gaps) {
@@ -347,7 +355,7 @@ $("report").onclick = () => {
     for (const h of ["簇起点", "帧数", "分片号与字节偏移"]) tr.append(el("th", "", h));
     for (const c of s.clusters) {
       const row = table.insertRow();
-      for (const text of [time(c.start_ms), c.frames, spanText(c.source)]) row.insertCell().textContent = text;
+      for (const text of [time(c.start_ms) + (c.boundary === "prefix" ? " 前缀" : ""), c.frames, spanText(c.source)]) row.insertCell().textContent = text;
     }
     area.append(table);
   });
@@ -369,7 +377,10 @@ function markSlots() {
 async function analyze(index, file) {
   const version = ++generation;
   const load = file !== undefined || !worker;
-  const isSample = !file;
+  const isSample = load ? !file : sample;
+  if (load) $("prefix").checked = false;
+  $("prefix").disabled = true;
+  $("benefit").textContent = "";
   selection = -1;
   report = null;
   notify("");
@@ -378,7 +389,7 @@ async function analyze(index, file) {
   $("summary").textContent = "正在分析录屏…";
   for (const key of ["segments", "timeline", "scale", "validation"]) $(key).replaceChildren();
   sample = isSample;
-  $("name").textContent = file?.name || "湖上帆影";
+  if (load) $("name").textContent = file?.name || "湖上帆影";
   $("name").title = $("name").textContent;
   $("simulation").hidden = !sample;
   $("sample").hidden = sample;
@@ -419,6 +430,7 @@ $("fileInput").onchange = () => {
   if (file.size > 268435456 || !file.size) return notify("请选择不超过 256 MiB 的非空 WebM 文件。");
   analyze(-1, file);
 };
+$("prefix").onchange = () => analyze(slot);
 $("sample").onclick = () => analyze(7, null);
 $("reset").onclick = () => analyze(-1);
 matchMedia("(max-width: 530px)").onchange = () => {

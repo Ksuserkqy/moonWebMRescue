@@ -64,27 +64,45 @@ test("offline previews, downloads and all simulated losses match the CLI", async
 
   const count = await page.locator("#slots button").count();
   assert.equal(count, 16);
-  for (const missing of [7, -1, ...Array.from({length: count}, (_, i) => i).filter(i => i !== 7)]) {
-    if (missing === -1) await page.locator("#reset").click();
-    else if (missing !== 7) await page.locator("#slots button").nth(missing).click();
-    console.log("Checking slot", missing);
-    const work = path.join(tmp, String(missing));
-    const omit = String(missing).padStart(3, "0") + ".bin";
-    fs.cpSync(input, work, { recursive: true, filter: p => path.basename(p) !== omit });
-    const run = spawnSync(process.execPath, [cli, "--manifest", "capture.json", "--json",
-      "--export", "--out-dir", "out"], { cwd: work, encoding: "utf8" });
-    assert.equal(run.status, missing === 0 ? 3 : 0, run.stderr);
-    const { report } = JSON.parse(run.stdout);
-    assert.deepEqual(await readReport(page), report);
-    if (missing === 0) assert.equal(await page.locator(".segment").count(), 0);
-    for (let i = 0; i < report.segments.length; i++) {
-      const video = await download(page, page.locator(".segment .plain").nth(i));
-      const file = path.join(work, "out", "recovered-" + (i+1) + ".webm");
-      assert.ok(video.equals(fs.readFileSync(file)), "output bytes differ");
+  for (const prefix of [false, true]) {
+    if (prefix) {
+      await page.locator("#slots button").nth(7).click();
+      await page.locator("#prefix").check();
+    }
+    for (const missing of [7, -1, ...Array.from({length: count}, (_, i) => i).filter(i => i !== 7)]) {
+      if (missing === -1) await page.locator("#reset").click();
+      else if (missing !== 7) await page.locator("#slots button").nth(missing).click();
+      console.log(prefix ? "Prefix" : "Complete", missing);
+      const work = path.join(tmp, (prefix ? "plus-" : "") + missing);
+      const omit = String(missing).padStart(3, "0") + ".bin";
+      fs.cpSync(input, work, { recursive: true, filter: p => path.basename(p) !== omit });
+      const run = spawnSync(process.execPath, [cli, "--manifest", "capture.json", "--json",
+        "--export", "--out-dir", "out", ...(prefix ? ["--keep-prefix"] : [])], { cwd: work, encoding: "utf8" });
+      assert.equal(run.status, missing === 0 ? 3 : 0, run.stderr);
+      const { report } = JSON.parse(run.stdout);
+      assert.deepEqual(await readReport(page), report);
+      if (prefix && missing === 8) {
+        assert.match(await page.locator("#summary").textContent(), /94 帧/);
+        assert.equal(await page.locator("#benefit").textContent(), "多保留 8 帧");
+        await page.locator("#report").click();
+        assert.match(await page.locator("#details td").allTextContents().then(a => a.join()), /前缀/);
+        await page.keyboard.press("Escape");
+      }
+      if (missing === 0) assert.equal(await page.locator(".segment").count(), 0);
+      for (let i = 0; i < report.segments.length; i++) {
+        const video = await download(page, page.locator(".segment .plain").nth(i));
+        const file = path.join(work, "out", "recovered-" + (i+1) + ".webm");
+        assert.ok(video.equals(fs.readFileSync(file)), "output bytes differ");
+      }
     }
   }
   await page.setInputFiles("#fileInput", path.join(tmp, "7/out/recovered-2.webm"));
   const single = await readReport(page);
+  assert.equal(single.keep_prefix, false);
+  await page.locator("#prefix").check();
+  assert.deepEqual(await readReport(page), { ...single, keep_prefix: true });
+  assert.equal(await page.locator("#name").textContent(), "recovered-2.webm");
+  assert.ok(await page.locator("#simulation").isHidden());
   assert.equal(single.segments.length, 1);
   assert.equal(single.segments[0].start_ms, 4188);
   await page.setInputFiles("#fileInput", { name: "bad.webm", mimeType: "video/webm", buffer: Buffer.of(0) });
