@@ -34,18 +34,28 @@ pub struct Gap {
   start_ms : Int32?
   resume_ms : Int32?
   missing : Array[Int32]
+  mismatched : Array[Int32]
   discarded : Array[Discard]
 }
 
-#derive(@json.FromJson)
+#derive(Eq, @json.ToJson)
+pub struct Integrity {
+  checked : Int32
+  mismatched : Array[Int32]
+}
+
+#derive(@json.FromJson, @json.ToJson)
 pub struct Manifest {
   mime : String
   sequence_base : Int32
   expected_count : Int32
   directory : String
   pattern : String
+  sha256 : Array[String]?
 }
 pub fn Manifest::filename(Self, Int32) -> String?
+pub fn Manifest::recover(Self, Array[Bytes], observed? : Array[String]?, keep_prefix? : Bool) -> Result[Recovery, String]
+pub fn Manifest::with_sha256(Self, Array[String]) -> Result[Self, String]
 
 pub struct Recovery {
   report : Report
@@ -55,6 +65,7 @@ pub fn Recovery::output(Self, Int32) -> Bytes?
 
 #derive(Eq, @json.ToJson)
 pub struct Report {
+  integrity : Integrity?
   keep_prefix : Bool
   error : String?
   video : Video?

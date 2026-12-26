@@ -31,7 +31,7 @@ function run(cwd, status, ...args) {
   assert.ok(!result.stdout.includes(cwd));
   const data = JSON.parse(result.stdout);
   assert.equal(data.schema_version, 1);
-  assert.equal(data.validation, "structure_only");
+  assert.equal(data.validation, data.report?.integrity ? "structure_and_checksums" : "structure_only");
   assert.equal(data.error === null, status === 0);
   return data;
 }
@@ -105,4 +105,58 @@ test("dense false markers produce a bounded diagnostic and never open an output"
     assert.ok(!existsSync(join(dir, "out")));
     assert.deepEqual(readFileSync(path), input);
   }
+});
+
+test("pre-transfer checksums isolate an opaque VP8 payload change missed by structural checks", t => {
+  const dir = sandbox(t);
+  const fixture = resolve(import.meta.dirname, "../fixtures/chrome/voyage");
+  mkdirSync(join(dir, "chunks"));
+  for (const file of readdirSync(join(fixture, "chunks"))) {
+    copyFileSync(join(fixture, "chunks", file), join(dir, "chunks", file));
+  }
+  copyFileSync(join(fixture, "capture.json"), join(dir, "capture.json"));
+  const print = () => spawnSync(process.execPath, [cli, ...manifest, "--print-checksummed-manifest"],
+    {cwd: dir, encoding: "utf8"});
+  const first = print();
+  assert.equal(first.status, 0);
+  const spec = JSON.parse(first.stdout);
+  assert.equal(spec.sha256.length, 16);
+  assert.match(spec.sha256[0], /^[a-f0-9]{64}$/);
+  const path = join(dir, "chunks", "007.bin");
+  const original = readFileSync(path);
+  const plain = run(dir, 0, ...manifest).report;
+  assert.equal(plain.segments[0].frames, 110);
+  writeFileSync(join(dir, "checked.json"), first.stdout);
+  const trusted = ["--manifest", "checked.json"];
+  assert.deepEqual(run(dir, 0, ...trusted).report.integrity, {checked: 16, mismatched: []});
+  const changed = Buffer.from(original);
+  changed[Math.floor(changed.length / 2)] ^= 1;
+  writeFileSync(path, changed);
+  assert.deepEqual(run(dir, 0, ...manifest).report, plain);
+  for (const extra of [[], ["--keep-prefix"]]) {
+    const id = extra.length;
+    const data = run(dir, 0, ...trusted, ...extra, "--export", "--out-dir", "changed" + id);
+    assert.deepEqual(data.report.missing, []);
+    assert.deepEqual(data.report.integrity, {checked: 16, mismatched:[7]});
+    assert.deepEqual(data.report.gaps[0].mismatched, [7]);
+    assert.ok(!JSON.stringify(data).includes(spec.sha256[0]));
+    writeFileSync(path, "");
+    const hole = run(dir, 0, ...manifest, ...extra, "--export", "--out-dir", "hole" + id);
+    assert.deepEqual(data.report.segments, hole.report.segments);
+    assert.equal(data.exported, 2);
+    for (const i of [1, 2]) {
+      const name = "recovered-" + i + ".webm";
+      assert.deepEqual(readFileSync(join(dir, "changed" + id, name)), readFileSync(join(dir, "hole" + id, name)));
+    }
+    assert.equal(print().status, 2);
+    writeFileSync(path, changed);
+  }
+  writeFileSync(join(dir, "chunks/000.bin"), "mismatch");
+  const blocked = run(dir, 3, ...trusted, "--export", "--out-dir", "refused");
+  assert.equal(blocked.error, "header_mismatch");
+  assert.deepEqual(blocked.report.integrity.mismatched, [0, 7]);
+  assert.equal(existsSync(join(dir, "refused")), false);
+  copyFileSync(join(dir, "checked.json"), join(dir, "capture.json"));
+  assert.equal(print().status, 2, "must not replace a reference with unchecked digests");
+  assert.equal(run(dir, 2, ...trusted, "--print-checksummed-manifest").error, "checksum_options");
 });

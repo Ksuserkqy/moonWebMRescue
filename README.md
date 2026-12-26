@@ -67,6 +67,20 @@ moon run . -- --manifest private/capture.json --export --out-dir private/result
 
 浏览器会列出所选目录内的文件。页面只读取根目录 `capture.json` 与按清单精确匹配的分片内容，其他子目录中的同名文件不会填补缺口。文件名区分大小写。空目录不会出现在浏览器文件列表中，清单指向空子目录时会提示检查目录。若浏览器不支持选择文件夹，可使用 CLI 的 `--manifest` 选项。
 
+### 可选的分片完整性核对
+
+在**发送之前**，对完整、可信的源分片运行以下命令。输出是一份带 `sha256` 数组的规范化清单，仅含本项目识别的字段。命令只打印到标准输出，不写文件。已有摘要、缺片、空文件或超过 64 KiB 的新清单都会被拒绝。
+
+```sh
+moon run . -- --manifest fixtures/chrome/voyage/capture.json --print-checksummed-manifest
+```
+
+将生成的清单作为可信副本单独保存，保持分片目录的相对位置。恢复时在 CLI 指定该清单，或将它命名为 `capture.json` 后通过浏览器的目录入口打开。每个原始槽位对应一个 64 位十六进制 SHA-256 值。Node 使用内置 crypto，浏览器使用 Web Crypto。两端都在解析媒体前核对实际存在的分片。摘要不符就整片隔离，首片不符则不导出。
+
+- `report.missing` 列出缺失或为空的分片。启用摘要时，`report.integrity.checked` 为实际核对数量，`report.integrity.mismatched` 和 `gaps[].mismatched` 标出被隔离的编号。报告不会回显摘要或路径。
+- 仅凭分片当前内容重新生成摘要无法发现过去的损坏。应另行保护可信清单。摘要核对不证明清单来源，也不能证明录制时的内容可解码。未提供清单摘要时继续使用结构检查。
+- 回归会翻转帆船 007.bin 的一个载荷比特。仅检查结构时仍可见 110 帧。使用原始摘要时，恢复结果与缺少 7 号时逐字节相同。用 `node --test tools/cli.test.mjs` 和 `node tools/offline.test.cjs` 复测。
+
 ### 可选保留断点前的完整块
 
 默认只接受能确定结束位置的完整视频簇。对 Chrome 流式录制，加入 `--keep-prefix` 可在缺片或文件截断处多保留一些帧。
@@ -82,7 +96,7 @@ python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps --keep-prefix
 
 清单示例见 [capture.json](fixtures/capture.json)。`directory` 指向清单所在目录下的一级子目录，也可填 `.`。`pattern` 中连续的 1–10 个 N 表示最小补零位数，例如 `cam-NNN.part`。`sequence_base` 是第一个编号，`expected_count` 是包括缺片的总槽位数。清单为 UTF-8 JSON，最大 64 KiB，`mime` 填 `video/webm` 或 `video/webm;codecs=vp8`。空文件视为缺片，路径越界、符号链接、非法清单或读失败会中止。
 
-`--json` 将一份 JSON 报告写入标准输出。顶层含 `schema_version`、`validation`（`structure_only`）、`error`、`exported`（成功写出的文件数）和 `report`（未能读取输入时为 null）。`report.segments` 逐簇列出字节来源，`report.gaps` 列出缺片与丢弃原因，未知时间字段省略。报告不含文件路径或视频载荷。退出码 0 表示至少一段通过结构检查且请求的导出完成，2 表示参数或读取错误，3 表示无有效片段，4 表示写入失败。
+`--json` 将一份 JSON 报告写入标准输出。顶层含 `schema_version`、`validation`（`structure_only` 或 `structure_and_checksums`）、`error`、`exported`（成功写出的文件数）和 `report`（未能读取输入时为 null）。`report.segments` 逐簇列出字节来源，`report.gaps` 列出缺片与丢弃原因，未知时间字段省略。报告不含文件路径或视频载荷。退出码 0 表示至少一段通过结构检查且请求的导出完成，2 表示参数或读取错误，3 表示无有效片段，4 表示写入失败。
 
 ```sh
 moon run . -- --json
@@ -129,6 +143,8 @@ let plan = @rescue.recover(chunks, base=0, keep_prefix=false)
 let report = plan.report
 let first : Bytes? = plan.output(0)
 ```
+
+已解析的清单可调用 `manifest.recover(chunks, observed=Some(digests))`。由宿主为每个存在的槽位计算 SHA-256，缺片位置传空字符串。没有预期摘要则省略 `observed`。该接口会拒绝长度不一致或摘要缺失的观测值。
 
 [公开接口](rescue/pkg.generated.mbti)同时给出初始化数据、片段、视频簇和丢弃区的来源。字节范围左闭右开，首尾偏移分别相对于对应分片。样例第二段的范围为 `[3:900, 4:12194)`，标记的前两个字节位于 003。时间窗只使用被拒视频簇的可读时间码和下一次有效起点，无法确定的边界留空。`last_ms` 是最后一帧的时间戳，不代表播放结束时间。
 

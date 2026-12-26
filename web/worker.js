@@ -1,6 +1,12 @@
 // A single owner for each capture. Only this worker materializes media.
 let chunks = [];
-let base = 0;
+const observed = [];
+
+async function sha256(bytes) {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, b => b.toString(16).padStart(2, "0")).join("");
+}
+
 // File names are scoped to the explicitly chosen directory. Inspect only its
 // root manifest and the exact slots requested by the MoonBit resolver.
 async function readFolder(entries) {
@@ -20,12 +26,14 @@ async function readFolder(entries) {
   if (path && !entries.some(([name]) => name.startsWith(path))) return "invalid_directory";
   const files = spec.names.map(name => lookup.get(path + name));
   if (files.reduce((n, f) => n + (f?.size || 0), 0) > 268435456) return "input_too_large";
+  if (spec.checksums && !globalThis.crypto?.subtle) return "sha256_unavailable";
   const parts = [];
   for (const f of files) {
-    parts.push(f?.size ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array());
+    const data = f?.size ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array();
+    if (spec.checksums) observed.push(data.length ? await sha256(data) : "");
+    parts.push(data);
   }
   chunks = parts;
-  base = spec.base;
 }
 
 self.onmessage = async ({ data }) => {
@@ -36,12 +44,11 @@ self.onmessage = async ({ data }) => {
       if (error) return self.postMessage({ id, error });
     } else if (action === "load") {
       chunks = data.chunks;
-      base = data.base;
     }
     if (action === "folder" || action === "load" || action === "simulate") {
       const parts = chunks.map((bytes, i) => i === index ? new Uint8Array() : bytes);
-      const report = JSON.parse(webmRescue.inspect(parts, base, data.keepPrefix));
-      self.postMessage({ id, report });
+      const result = JSON.parse(webmRescue.inspect(parts, data.keepPrefix, observed));
+      self.postMessage({ id, ...result });
     } else if (action === "output") {
       const bytes = webmRescue.materialize(index);
       if (!bytes.length) throw new Error("Unavailable output");

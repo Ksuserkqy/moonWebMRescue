@@ -11,6 +11,12 @@ fn explain(report : @rescue.Report) -> Unit {
   for i in report.missing {
     println("分片 \{i} 缺失")
   }
+  if report.integrity is Some(check) {
+    println("已按清单核对 \{check.checked} 个分片的 SHA-256。")
+    for i in check.mismatched {
+      println("分片 \{i} 摘要不符，已隔离")
+    }
+  }
   for gap in report.gaps {
     println(
       "跳过时间窗 [\{describe(gap.start_ms)}, \{describe(gap.resume_ms)})",
@@ -56,9 +62,14 @@ fn respond(
   exported~ : Int32 = 0,
 ) -> Unit {
   if json {
+    let validation = if report is Some(value) && value.integrity is Some(_) {
+      "structure_and_checksums"
+    } else {
+      "structure_only"
+    }
     let result : Json = {
       "schema_version": 1,
-      "validation": "structure_only",
+      "validation": @json.to_json(validation),
       "error": code.map(Json::string).unwrap_or(@json.null),
       "report": report.map(@json.to_json).unwrap_or(@json.null),
       "exported": @json.to_json(exported),
@@ -97,11 +108,16 @@ fn main {
     Ok(capture) => capture
     Err(code) => return respond(json, 2, Some(code))
   }
-  let plan = @rescue.recover(
-    capture.chunks,
-    base=capture.base,
-    keep_prefix=opts.keep_prefix,
-  )
+  if opts.checksums {
+    return match capture.checksummed() {
+      Ok(text) => println(text)
+      Err(code) => respond(false, 2, Some(code))
+    }
+  }
+  let plan = match capture.analyze(opts.keep_prefix) {
+    Ok(value) => value
+    Err(code) => return respond(json, 2, Some(code))
+  }
   let report = Some(plan.report)
   if plan.report.error is Some(reason) {
     return respond(json, 3, Some(reason), report~)

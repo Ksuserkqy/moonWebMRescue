@@ -115,3 +115,38 @@ test "all chunk sizes retain the same bytes including split header and markers" 
     assert_true(recover(chunks).output(0) == original)
   }
 }
+
+///|
+test "isolate mismatches before parsing without reporting them as missing" {
+  let a = "a".repeat(64)
+  let b = "b".repeat(64)
+  let manifest = parse_manifest(
+      "{\"mime\":\"video/webm\",\"sequence_base\":41,\"expected_count\":4,\"directory\":\".\",\"pattern\":\"N\"}",
+    )
+    .unwrap()
+    .with_sha256([a, a, a, a])
+    .unwrap()
+  let slots = [head + cluster(0), cluster(5), b"", cluster(9)]
+  let actual = [a.to_upper(), b, "", a]
+  let plan = manifest.recover(slots, observed=Some(actual)).unwrap()
+  let r = plan.report
+  assert_eq(r.integrity.unwrap().checked, 3)
+  assert_true(r.missing == [43] && r.integrity.unwrap().mismatched == [42])
+  assert_true(r.gaps[0].missing == [43] && r.gaps[0].mismatched == [42])
+  assert_true(r.segments.map(s => s.start_ms) == [0, 9])
+  assert_true(slots[1] == cluster(5))
+  let hole = recover([slots[0], b"", b"", slots[3]])
+  for i in 0..<2 {
+    assert_true(plan.output(i) == hole.output(i))
+  }
+  actual[0] = b
+  let blocked = manifest
+    .recover(slots, observed=Some(actual), keep_prefix=true)
+    .unwrap()
+  assert_true(blocked.report.error == Some("header_mismatch"))
+  assert_true(blocked.output(0) is None)
+  actual[1] = "x"
+  assert_true(
+    manifest.recover(slots, observed=Some(actual)) is Err("invalid_observation"),
+  )
+}

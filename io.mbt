@@ -63,7 +63,7 @@ fn read_file(
 
 ///|
 priv struct Capture {
-  base : Int32
+  manifest : @rescue.Manifest?
   chunks : Array[Bytes]
 }
 
@@ -72,7 +72,10 @@ fn read_capture(input : Input) -> Result[Capture, String] {
   let limit = 268435456
   let path = match input {
     Single(file) =>
-      return read_file(file, limit).map(data => { base: 0, chunks: [data], })
+      return read_file(file, limit).map(data => {
+        manifest: None,
+        chunks: [data],
+      })
     Manifest(path) => path
   }
   let raw = match read_file(path, 65536) {
@@ -96,7 +99,7 @@ fn read_capture(input : Input) -> Result[Capture, String] {
       }
     }
   }
-  Ok({ base: m.sequence_base, chunks, })
+  Ok({ manifest: Some(m), chunks, })
 }
 
 ///|
@@ -141,3 +144,49 @@ extern "js" fn write_outputs(
   #|     return error.code === "EEXIST" ? "output_exists" : "write_failed";
   #|   }
   #| }
+
+///|
+/// Use Node's platform implementation. Digests never substitute for decoding.
+extern "js" fn sha256(data : Bytes) -> String =
+  #| data => {
+  #|   const crypto = process.getBuiltinModule("crypto");
+  #|   return crypto.createHash("sha256").update(data).digest("hex");
+  #| }
+
+///|
+fn Capture::analyze(
+  self : Capture,
+  keep_prefix : Bool,
+) -> Result[@rescue.Recovery, String] {
+  guard self.manifest is Some(m) else {
+    return Ok(@rescue.recover(self.chunks, keep_prefix~))
+  }
+  let observed = if m.sha256 is Some(_) {
+    Some(
+      self.chunks.map(data => if data.is_empty() { "" } else { sha256(data) }),
+    )
+  } else {
+    None
+  }
+  m.recover(self.chunks, observed~, keep_prefix~)
+}
+
+///|
+/// Construct a new manifest on stdout only. A stale reference must never be
+/// silently replaced by a checksum of the very input being checked.
+fn Capture::checksummed(self : Capture) -> Result[String, String] {
+  guard self.manifest is Some(m) else { return Err("manifest_required") }
+  guard m.sha256 is None else { return Err("already_checksummed") }
+  guard self.chunks.iter().all(b => !b.is_empty()) else {
+    return Err("incomplete_capture")
+  }
+  let tagged = match m.with_sha256(self.chunks.map(sha256)) {
+    Err(code) => return Err(code)
+    Ok(value) => value
+  }
+  let text = @json.to_json(tagged).stringify()
+  guard @utf8.encode(text[:]).length() + 1 <= 65536 else {
+    return Err("manifest_too_large")
+  }
+  Ok(text)
+}

@@ -49,6 +49,7 @@ pub struct Gap {
   start_ms : Int32?
   resume_ms : Int32?
   missing : Array[Int32]
+  mismatched : Array[Int32]
   discarded : Array[Discard]
 }
 
@@ -56,6 +57,7 @@ pub struct Gap {
 /// Structural evidence only. No media decoder is used in this library.
 #derive(Eq, ToJson)
 pub struct Report {
+  integrity : Integrity?
   keep_prefix : Bool
   error : String?
   video : Video?
@@ -174,6 +176,7 @@ fn Scan::finish_gap(self : Scan, resume_ms : Int32?) -> Unit {
     start_ms,
     resume_ms,
     missing: self.missing,
+    mismatched: [],
     discarded: self.discarded,
   })
   self.start_ms = None
@@ -327,6 +330,7 @@ pub fn recover(
       init: b"",
       media: [],
       report: {
+        integrity: None,
         keep_prefix,
         error: Some(reason),
         video: None,
@@ -405,6 +409,7 @@ pub fn recover(
     init: header.init,
     media: scan.media,
     report: {
+      integrity: None,
       keep_prefix,
       error,
       video: Some(header.video),
