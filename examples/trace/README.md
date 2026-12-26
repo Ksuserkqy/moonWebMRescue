@@ -8,7 +8,7 @@ moon run examples/trace --target wasm-gc
 moon test examples/trace --target native --deny-warn
 ```
 
-[moon.pkg](moon.pkg) embeds exactly four public chunks at build time with `moon tool embed`. The resulting local `part*.mbt` files are ignored by Git. At runtime the input array has five slots, including an empty third slot for the missing chunk. Do not remove that slot, as doing so would join unrelated bytes.
+[moon.pkg](moon.pkg) embeds exactly four public chunks at build time with `moon tool embed`. The resulting local `part*.mbt` files are ignored by Git. The example passes chunks 4, 1, 0 and 3 to `recover_numbered` in that order. The recorder's original bounds are 0 through 4 inclusive. The library places the four chunks by number and keeps a gap at 2. The test also compares every subset and arrival order with explicit slots, under both recovery policies.
 
 ```text
 0 ms -> segment 1, PTS 0 ms, [0:435, 0:4253), 3818 bytes

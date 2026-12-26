@@ -10,6 +10,40 @@ pub struct NumberedFiles {
 }
 
 ///|
+/// The inclusive endpoints and the exclusive upper bound must fit in Int32.
+fn valid_bounds(first : Int32, last : Int32) -> Bool {
+  first >= 0 && first <= last && last < 0x7fffffff && last - first < 65536
+}
+
+///|
+/// Recover (original sequence number, bytes) pairs in any arrival order.
+/// Supply the original inclusive bounds, even if the endpoints were lost.
+/// An absent or empty chunk creates a gap. Duplicate numbers, including
+/// empty entries, are ambiguous. With trusted digests use Manifest::recover.
+pub fn recover_numbered(
+  chunks : Array[(Int32, Bytes)],
+  first~ : Int32,
+  last~ : Int32,
+  keep_prefix~ : Bool = false,
+) -> Result[Recovery, String] {
+  guard valid_bounds(first, last) else { return Err("invalid_range") }
+  let count = last - first + 1
+  let slots = Array::make(count, b"")
+  let seen = FixedArray::make(count, false)
+  for entry in chunks {
+    let (number, data) = entry
+    guard number >= first && number <= last else {
+      return Err("chunk_out_of_range")
+    }
+    let index = number - first
+    guard !seen[index] else { return Err("duplicate_chunk") }
+    seen[index] = true
+    slots[index] = data
+  }
+  Ok(recover(slots, base=first, keep_prefix~))
+}
+
+///|
 /// The host must supply the original inclusive bounds. Reject attempts
 /// to shorten the range or to exceed the same limits as a capture.json.
 pub fn NumberedFiles::manifest(
@@ -17,11 +51,9 @@ pub fn NumberedFiles::manifest(
   first : Int32,
   last : Int32,
 ) -> Result[Manifest, String] {
-  guard first >= 0 &&
+  guard valid_bounds(first, last) &&
     first <= self.lowest &&
-    last >= self.highest &&
-    last < 0x7fffffff &&
-    last - first < 65536 else {
+    last >= self.highest else {
     return Err("invalid_range")
   }
   Ok({
