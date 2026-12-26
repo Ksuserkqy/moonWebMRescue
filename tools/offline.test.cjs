@@ -13,14 +13,14 @@ const url = pathToFileURL(path.join(root, "_build/webmrescue.html")).href;
 const cli = path.join(root, "_build/js/release/build/webmrescue.js");
 const input = path.join(root, "fixtures/chrome/voyage");
 
-async function open(browser, width, height) {
+async function open(browser, width, height, fragment = "") {
   const page = await browser.newPage({ viewport: { width, height }, offline: true });
   const faults = [];
   page.on("pageerror", e => { console.error(e); faults.push(e.message); });
   page.on("console", message => { if (message.type() === "warning") console.log(message.text()); });
   page.on("request", r => { if (/^https?:/.test(r.url())) faults.push(r.url()); });
   page.setDefaultTimeout(6500);
-  await page.goto(url);
+  await page.goto(url + fragment);
   await page.waitForFunction(() => document.querySelector("video").readyState >= 2);
   assert.deepEqual(faults, []);
   return { page, faults };
@@ -460,4 +460,71 @@ test("trace a frame in the report and compare the original bytes with the CLI", 
   assert.ok(!JSON.stringify(alpha.trace).includes("payload"));
   assert.deepEqual(faults, []);
   await page.close();
+});
+
+test("multiple missing slots keep separate runs and match actual CLI exports", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webmrescue-bursts-"));
+  t.after(() => fs.rmSync(tmp, { recursive:true, force:true }));
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  t.after(() => browser.close());
+  const {page, faults} = await open(browser, 1366, 860, "#missing=3,9");
+  const slots = page.locator("#slots button");
+  assert.ok(await page.locator("#multi").isChecked());
+  assert.equal(await page.locator("#slots [aria-pressed=true]").count(), 2);
+  assert.equal(await page.locator(".segment").count(), 3);
+  assert.equal(await page.locator(".gap").count(), 2);
+  assert.ok(await page.locator("#segments").evaluate(box => box.scrollHeight <= box.clientHeight + 1));
+  assert.match(await page.locator("#summary").textContent(), /74 帧/);
+  if (process.env.CAPTURE_DIR) {
+    await page.screenshot({path:path.join(process.env.CAPTURE_DIR, "multiple.png"), fullPage:true});
+  }
+  fs.cpSync(input, tmp, {recursive:true, filter:p => !["003.bin","009.bin"].includes(path.basename(p))});
+  for (const prefix of [false, true]) {
+    if (prefix) await page.locator("#prefix").check();
+    const out = prefix ? "plus" : "intact";
+    const run = spawnSync(process.execPath, [cli, "--manifest", "capture.json", "--json", "--export",
+      "--out-dir", out, ...(prefix ? ["--keep-prefix"] : [])], {cwd:tmp, encoding:"utf8"});
+    assert.equal(run.status, 0);
+    const report = await readReport(page);
+    assert.deepEqual(report, JSON.parse(run.stdout).report);
+    assert.deepEqual(report.segments.map(s => s.frames), prefix ? [21,27,38] : [12,24,38]);
+    for (let i = 0; i < 3; i++) {
+      const bytes = await download(page, page.locator(".segment .plain").nth(i));
+      assert.ok(bytes.equals(fs.readFileSync(path.join(tmp, out, "recovered-" + (i+1) + ".webm"))));
+    }
+  }
+  await page.locator("#verify").click();
+  await page.waitForSelector("#validation[data-state=passed]");
+  assert.equal(await page.locator(".caption .passed").count(), 3);
+  await slots.nth(4).click();
+  const burst = await readReport(page);
+  assert.deepEqual(burst.missing, [3,4,9]);
+  assert.deepEqual(burst.gaps.flatMap(g => g.missing), [3,4,9]);
+  await slots.nth(4).click();
+  await page.locator("#multi").uncheck();
+  assert.deepEqual((await readReport(page)).missing, [9]);
+  await page.locator("#multi").check();
+  await slots.nth(0).click();
+  assert.equal((await readReport(page)).error, "missing_header");
+  await page.locator("#reset").click();
+  await page.locator("#summary").filter({hasText:"110 帧"}).waitFor();
+  await slots.nth(5).click();
+  await slots.nth(6).click();
+  await slots.nth(13).click();
+  assert.deepEqual((await readReport(page)).missing, [5,6,13]);
+  await page.locator("#examples").selectOption("av");
+  assert.deepEqual((await readReport(page)).missing, [7]);
+  assert.ok(!await page.locator("#multi").isChecked());
+  assert.deepEqual(faults, []);
+  await page.close();
+
+  for (const [hash, count] of [["#missing=3,9&prefix=1",86], ["#missing=8&prefix=1",94],
+      ["#missing=3,03",98], ["#missing=16",98], ["#missing=8&file=x",98]]) {
+    const {page:small, faults:errors} = await open(browser, 320, 700, hash);
+    assert.match(await small.locator("#summary").textContent(), new RegExp(count + " 帧"));
+    assert.ok(await small.evaluate(() => document.body.scrollWidth <= innerWidth &&
+      document.querySelector("#slots").scrollWidth <= document.querySelector("#slots").clientWidth + 1));
+    assert.deepEqual(errors, []);
+    await small.close();
+  }
 });

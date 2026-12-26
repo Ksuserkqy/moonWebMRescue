@@ -62,7 +62,8 @@ self.onmessage = async ({ data }) => {
       chunks = data.chunks;
     }
     if (action === "folder" || action === "load" || action === "simulate") {
-      const parts = chunks.map((bytes, i) => i === index ? new Uint8Array() : bytes);
+      const missing = new Set(data.missing);
+      const parts = chunks.map((bytes, i) => missing.has(i) ? new Uint8Array() : bytes);
       const result = JSON.parse(webmRescue.inspect(parts, data.keepPrefix, observed));
       report = result.report;
       self.postMessage({ id, ...result });

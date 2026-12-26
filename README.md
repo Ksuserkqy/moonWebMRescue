@@ -8,6 +8,8 @@
 
 推荐使用新版 Chrome。无需登录或准备文件。初始画面来自实际恢复的 WebM。只要点击预览，就能播放缺少 7 号分片时保留的 48 + 50 帧。点击 8 号或 0 号对比结果。页脚「保存离线版」可以下载同一份帆船演示，存到本地后直接打开。
 
+勾选「多选」可同时移除几个分片。直接试试[缺少 03、09](https://ksuserkqy.github.io/moonWebMRescue/#missing=3,9)，应保留 3 段共 74 帧。再[保留断点前的完整帧](https://ksuserkqy.github.io/moonWebMRescue/#missing=3,9&prefix=1)，得到 86 帧。参见[全部 65,536 种缺片组合的验证方法](docs/multiple-gaps.md)。
+
 在线版只内嵌合成帆船样例。浏览器首次访问和主动保存网页会请求 GitHub Pages。分析时文件内容留在本机。需要完全离线运行或体验双轨和透明示例时，可下载或构建下面的三样例版本。
 
 ## 离线体验
@@ -150,7 +152,7 @@ python3 tools/verify.py
 
 [时钟测试](tools/decode.test.mjs)覆盖两种音频时钟、偏差过大、采样数错误和缺少解码器。在断网 Chrome 中还会对三个内置示例和 94 帧的前缀场景进行真实解码，并验证压缩数据损坏时，即使结构可读也不能标记为解码通过。
 
-需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、原片 25 个时间点逐帧溯源（20 帧摘要一致，缺口内 5 帧无结果）及 54 个单视频轨与 21 个双轨 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。发布前 CI 还会运行 `node tools/build-demo.mjs --pages` 和 `node tools/pages.test.cjs`，核对页面只内嵌帆船的 16 个原始分片。
+需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、原片 25 个时间点逐帧溯源（20 帧摘要一致，缺口内 5 帧无结果）及 54 个单视频轨与 21 个双轨 Chrome 场景，另测 279 组多缺片组合的两种恢复策略。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。发布前 CI 还会运行 `node tools/build-demo.mjs --pages` 和 `node tools/pages.test.cjs`，核对页面只内嵌帆船的 16 个原始分片。
 
 ## 导出并复核
 

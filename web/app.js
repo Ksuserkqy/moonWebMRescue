@@ -73,7 +73,7 @@ function button(cls, title, action) {
   return b;
 }
 
-let worker, report, verification, selection = -1, slot = 7, generation = 0, currentUrl;
+let worker, report, verification, selection = -1, omitted = [7], generation = 0, currentUrl;
 let sample = true, folder = false, duration = 0, origin = 0, task = 0;
 const pending = new Map();
 const engineURL = URL.createObjectURL(new Blob([bytes($("engine").textContent)],
@@ -105,11 +105,11 @@ function startWorker() {
     worker = null;
   };
 }
-function request(action, index, chunks, entries) {
+function request(action, index, chunks, entries, missing) {
   return new Promise((resolve, reject) => {
     const id = ++task;
     pending.set(id, {resolve, reject, generation});
-    worker.postMessage({ id, action, index, chunks, entries, keepPrefix: $("prefix").checked },
+    worker.postMessage({ id, action, index, chunks, entries, missing, keepPrefix: $("prefix").checked },
       chunks ? chunks.map(data => data.buffer) : []);
   });
 }
@@ -247,7 +247,9 @@ function render() {
   $("verify").hidden = !segments.length;
   $("verify").disabled = false;
   $("verify").textContent = "验证解码";
+  $("segments").classList.toggle("compact", segments.length > 2);
   $("segments").replaceChildren();
+  $("segments").scrollTop = 0;
   const preceding = new Map(gaps.map(g => [g.resume_ms, g]));
   segments.forEach((s, i) => {
     if (preceding.has(s.start_ms)) showGap(preceding.get(s.start_ms));
@@ -266,6 +268,13 @@ function render() {
 function markSelected() {
   document.querySelectorAll(".segment").forEach((node, i) => {
     node.classList.toggle("chosen", i === selection);
+    if (i === selection) {
+      const container = $("segments");
+      const rect = node.getBoundingClientRect();
+      const area = container.getBoundingClientRect();
+      if (rect.top < area.top) container.scrollTop += rect.top - area.top - 5;
+      else if (rect.bottom > area.bottom) container.scrollTop += rect.bottom - area.bottom + 5;
+    }
     node.firstChild.setAttribute("aria-pressed", i === selection);
   });
   document.querySelectorAll(".portion").forEach((node, i) => {
@@ -382,6 +391,7 @@ $("guide").onclick = () => {
   const area = modal("如何复核恢复结果");
   for (const text of [
     "默认展示第 7 号分片丢失后的帆船录屏。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
+    "勾选「多选」后可以同时移除多个分片，再点已缺编号可以还原该片。取消多选时只保留最后选中的缺片。",
     ...(!singleExample ? ["标题旁可切换双轨或透明示例。"] : []),
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
@@ -554,20 +564,28 @@ $("save").onclick = () => {
     error: report.error || null, report, exported: 0, trace: displayedTrace, decode: verification || undefined };
   saveFile(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}), "webmrescue.json");
 };
-function markSlots() {
-  [...$("slots").children].forEach((node, i) => {
-    node.setAttribute("aria-pressed", String(slot === i));
-    node.replaceChildren(two(i));
-    if (slot === i) node.prepend(icon("close"));
-  });
-  $("reset").disabled = slot < 0;
+function toggleSlot(index) {
+  const next = omitted.includes(index) ? omitted.filter(i => i !== index) :
+    $("multi").checked ? [...omitted, index] : [index];
+  analyze(next);
 }
-async function analyze(index, file) {
+function markSlots() {
+  $("slotHint").textContent = $("multi").checked ?
+    "已缺 " + omitted.length + " 片，再次选择可逐片还原。" : "选择一个编号，查看该分片丢失后的结果。";
+  [...$("slots").children].forEach((node, i) => {
+    node.setAttribute("aria-pressed", String(omitted.includes(i)));
+    node.replaceChildren(two(i));
+    if (omitted.includes(i)) node.prepend(icon("close"));
+  });
+  $("reset").disabled = omitted.length === 0;
+}
+async function analyze(missing, file, initialPrefix = false) {
   const version = ++generation;
   const load = file !== undefined || !worker;
   const isSample = load ? !file : sample;
   if (load) {
-    $("prefix").checked = false;
+    $("prefix").checked = initialPrefix;
+    $("multi").checked = missing.length > 1;
     video.muted = true;
     soundState();
     $("sound").hidden = true;
@@ -600,7 +618,7 @@ async function analyze(index, file) {
   $("name").title = $("name").textContent;
   $("simulation").hidden = !sample;
   $("sample").hidden = sample;
-  slot = index;
+  omitted = missing;
   try {
     let chunks;
     if (load) startWorker();
@@ -614,14 +632,14 @@ async function analyze(index, file) {
         $("slots").style.setProperty("--columns", chunks.length);
         $("slots").style.setProperty("--small", chunks.length === 20 ? 5 : chunks.length === 18 ? 6 : 8);
         chunks.forEach((_, i) => {
-          const b = button("", "模拟缺少 " + i + " 号分片", () => analyze(i === slot ? -1 : i));
+          const b = button("", "模拟缺少 " + i + " 号分片", () => toggleSlot(i));
           $("slots").append(b);
         });
       }
     }
     markSlots();
     const action = !load ? "simulate" : folder ? "folder" : "load";
-    const result = await request(action, slot, chunks, file?.entries);
+    const result = await request(action, undefined, chunks, file?.entries, missing);
     if (version !== generation) return;
     if (result.error) {
       clearPlayer("未读入录屏");
@@ -664,19 +682,37 @@ $("folderInput").onchange = () => {
   if (!files.length) return;
   const name = files[0].webkitRelativePath.split("/")[0];
   const entries = files.map(f => [f.webkitRelativePath.slice(name.length + 1), f]);
-  analyze(-1, {name, entries});
+  analyze([], {name, entries});
 };
 $("fileInput").onchange = () => {
   const file = $("fileInput").files[0];
   $("fileInput").value = "";
   if (!file) return;
   if (file.size > 268435456 || !file.size) return notify("请选择不超过 256 MiB 的非空 WebM 文件。");
-  analyze(-1, file);
+  analyze([], file);
 };
-$("prefix").onchange = () => analyze(slot);
-$("examples").onchange = $("sample").onclick = () => analyze(7, null);
-$("reset").onclick = () => analyze(-1);
+$("prefix").onchange = () => analyze(omitted);
+$("examples").onchange = $("sample").onclick = () => analyze([7], null);
+$("reset").onclick = () => analyze([]);
+$("multi").onchange = () => {
+  if (!$("multi").checked && omitted.length > 1) analyze(omitted.slice(-1));
+  else markSlots();
+};
 matchMedia("(max-width: 530px)").onchange = () => {
   if (report) { timeline(); markSelected(); }
 };
-analyze(7, null);
+// A shared link may select voyage slots and the prefix policy only. Reject
+// invalid, duplicate or out-of-range slots as a whole. Local data never goes
+// into the URL, and changing a fragment cannot open files or start downloads.
+function initialExample() {
+  const hash = location.hash;
+  const match = hash.length <= 80 && /^#missing=(\d{1,2}(?:,\d{1,2})*)(?:&prefix=(0|1))?$/.exec(hash);
+  if (match) {
+    const slots = match[1].split(",").map(Number);
+    if (slots.every(i => i < 16) && new Set(slots).size === slots.length) {
+      return analyze(slots, null, match[2] === "1");
+    }
+  }
+  return analyze([7], null);
+}
+initialExample();
