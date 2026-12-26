@@ -77,6 +77,8 @@ moon build --target js --release
 python3 tools/av_check.py
 ```
 
+要验证另一份完整合成录制，可使用 `python3 tools/av_check.py _build/new-av`。详见[重新录制与验收](docs/audio.md)。
+
 该模式仅支持[实测布局与同步约束](docs/audio.md)。每段的首个视频帧必须是关键帧。连续簇可以只含音频，也可以从依赖先前画面的帧开始。断点后清空两路历史，重新找起点。双轨只保留完整簇，`--keep-prefix` 不放宽此限制。
 
 ## 分析自己的录屏
@@ -152,7 +154,7 @@ python3 tools/verify.py
 
 [时钟测试](tools/decode.test.mjs)覆盖两种音频时钟、偏差过大、采样数错误和缺少解码器。在断网 Chrome 中还会对三个内置示例和 94 帧的前缀场景进行真实解码，并验证压缩数据损坏时，即使结构可读也不能标记为解码通过。
 
-需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、原片 25 个时间点逐帧溯源（20 帧摘要一致，缺口内 5 帧无结果）及 54 个单视频轨与 21 个双轨 Chrome 场景，另测 279 组多缺片组合的两种恢复策略。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。发布前 CI 还会运行 `node tools/build-demo.mjs --pages` 和 `node tools/pages.test.cjs`，核对页面只内嵌帆船的 16 个原始分片。
+需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、原片 25 个时间点逐帧溯源（20 帧摘要一致，缺口内 5 帧无结果）及 54 个单视频轨与 21 个双轨 Chrome 场景、22 个双轨重新切片场景，另测 279 组多缺片组合的两种恢复策略。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。发布前 CI 还会运行 `node tools/build-demo.mjs --pages` 和 `node tools/pages.test.cjs`，核对页面只内嵌帆船的 16 个原始分片。
 
 ## 导出并复核
 

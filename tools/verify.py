@@ -49,6 +49,26 @@ def verify_frame_sources():
     print("PASS  Frame source replay · 20 original payloads · 5 gap queries", flush=True)
 
 
+def verify_shifted_av_boundaries():
+    """Exercise the fresh-capture path deterministically without a real-time clock in CI."""
+    source = ROOT / "fixtures/chrome/av"
+    manifest = json.loads((source / "capture.json").read_text(encoding="utf-8"))
+    parts = [(source / "chunks" / f"{i:03}.bin").read_bytes()
+             for i in range(manifest["expected_count"])]
+    block = parts[10]
+    mid = len(block) // 2
+    parts[10:11] = [block[:mid], block[mid:]]
+    assert len(parts) == 21
+    manifest["expected_count"] = len(parts)
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        (folder / "chunks").mkdir()
+        (folder / "capture.json").write_text(json.dumps(manifest), encoding="utf-8")
+        for index, part in enumerate(parts):
+            (folder / "chunks" / f"{index:03}.bin").write_bytes(part)
+        run(sys.executable, "tools/av_check.py", tmp)
+
+
 def main():
     if not __debug__:
         sys.exit("Do not disable assertions when running the validation suite")
@@ -81,8 +101,10 @@ def main():
     # Includes the complete Chrome loss matrix and independent FFmpeg baselines.
     run(sys.executable, "tools/evaluate.py")
     run(sys.executable, "tools/av_check.py")
+    verify_shifted_av_boundaries()
     run(sys.executable, "tools/gap_matrix.py")
-    print("PASS  MoonBit × 4 targets · CLI · libopus · 20 reference packets · 54 video + 21 A/V Chrome scenarios · 279 slot masks × 2 modes")
+    print("PASS  MoonBit × 4 targets · CLI · libopus · 20 reference packets · "
+          "54 video + 21 A/V + 22 re-split scenarios · 279 slot masks × 2 modes")
 
 
 if __name__ == "__main__":

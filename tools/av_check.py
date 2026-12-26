@@ -1,4 +1,6 @@
-"""Independent, packet-accurate checks for the Chrome VP8 + Opus sync fixture."""
+"""Check the fixed VP8 + Opus fixture or a fresh sync capture from record.cjs --av."""
+
+import argparse
 
 from array import array
 from dataclasses import dataclass
@@ -63,7 +65,7 @@ def decode(path):
     return video, audio
 
 
-def control(source, chunks):
+def control(source, chunks, *, fixed):
     original = b"".join(p.read_bytes() for p in chunks)
     source.write_bytes(original)
     packets = probe(source)
@@ -84,7 +86,9 @@ def control(source, chunks):
     images, samples = decode(source)
     video = [p for p, _, _ in packets if p.track == 0]
     audio = [p for p, _, _ in packets if p.track == 1]
-    assert len(video) == len(images) == 70 and len(audio) == 80
+    assert len(video) == len(images) > 0 and len(audio) >= 3
+    if fixed:
+        assert len(video) == 70 and len(audio) == 80
     assert len(samples) == len(audio) * 2880
     assert max(samples) > 10000 and min(samples) < -10000, "missing sync pulses"
     compare_opus([original[a+4:b] for p, a, b in packets if p.track == 1])
@@ -123,18 +127,31 @@ def offset(span, offsets):
 def main():
     if not __debug__:
         sys.exit("Assertions are required")
-    chunks = sorted((FOLDER / "chunks").glob("*.bin"))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("folder", type=Path, nargs="?", default=FOLDER,
+                        help="intact synthetic sync capture, not a private or damaged recording")
+    folder = parser.parse_args().folder.resolve()
+    fixed = folder == FOLDER.resolve()
+    manifest = folder / "capture.json"
+    spec = json.loads(manifest.read_text(encoding="utf-8"))
+    count = spec["expected_count"]
+    assert type(count) is int and 1 < count <= 256
+    assert spec == dict(mime="video/webm;codecs=vp8,opus", sequence_base=0, expected_count=count,
+                        directory="chunks", pattern="NNN.bin"), "expected record.cjs --av layout"
+    if fixed:
+        assert count == 20
+    chunks = [folder / "chunks" / f"{i:03}.bin" for i in range(count)]
+    assert all(p.is_file() and not p.is_symlink() and p.stat().st_size for p in chunks)
     offsets = list(itertools.accumulate((p.stat().st_size for p in chunks), initial=0))
-    assert len(chunks) == 20
     totals = [0, 0, 0]
     resumed_pulses = 0
     with TemporaryDirectory() as tmp:
         root = Path(tmp)
-        raw, groups, pictures, sound, original = control(root / "control.webm", chunks)
+        raw, groups, pictures, sound, original = control(root / "control.webm", chunks, fixed=fixed)
         for gap in [None, *range(len(chunks))]:
             work = root / str(gap)
             (work / "chunks").mkdir(parents=True)
-            shutil.copyfile(FOLDER / "capture.json", work / "capture.json")
+            shutil.copyfile(manifest, work / "capture.json")
             for i, chunk in enumerate(chunks):
                 if i != gap:
                     shutil.copyfile(chunk, work / "chunks" / chunk.name)
@@ -184,7 +201,9 @@ def main():
                 totals[1] += len(video)
                 totals[2] += len(audio)
     assert resumed_pulses > 0, "no sync pulses independently decoded after a cut"
-    print("VP8 + Opus: 21 scenarios,", totals[0], "segments,", totals[1], "video and", totals[2], "audio packets")
+    if fixed:
+        assert totals == [35, 1203, 1357], totals
+    print(f"VP8 + Opus: {count + 1} scenarios,", totals[0], "segments,", totals[1], "video and", totals[2], "audio packets")
 
 
 if __name__ == "__main__":
