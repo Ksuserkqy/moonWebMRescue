@@ -36,6 +36,8 @@ moon run . -- --manifest private/capture.json --export --out-dir private/result
 
 ### 将所有片段和报告打包
 
+网页的「下载 ZIP」在恢复结果右上方。报告包含打包时已经完成的解码检查。需要某帧的证据时，先在报告中定位，关闭后直接打包。恢复策略、缺片选择或输入改变后，旧结果作废。没有可恢复片段时仍可查看和单独下载诊断报告。
+
 ```sh
 moon run . -- --manifest private/capture.json --export --zip --out-dir private/bundle --trace-ms 3150 --json
 ```
@@ -46,7 +48,7 @@ ZIP 直接存放视频字节，不转码、不加密。包里的固定名称和�
 
 ### 从播放时间反查原始字节
 
-在「查看报告」中输入原始毫秒数，点「定位帧来源」。默认值取自打开报告时的播放进度。网页和 CLI 都用 MoonBit 的 `frame_at`，下载的 JSON 可附带本次查询。修改输入框、关闭报告或更换录制后清除查询结果。
+在「查看报告」中输入原始毫秒数，点「定位帧来源」。默认值取自打开报告时的播放进度。网页和 CLI 都用 MoonBit 的 `frame_at`，下载的 JSON 可附带本次查询。关闭报告后点「下载 ZIP」，包内报告会保留本次定位。修改输入框、重新打开报告或更换录制后清除查询结果。
 
 ```sh
 moon run . -- --trace-ms 2200 --json

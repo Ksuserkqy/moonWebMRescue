@@ -8,7 +8,7 @@
 
 ## 先试一次缺片
 
-[打开帆船录屏](https://ksuserkqy.github.io/moonWebMRescue/)，直接播放缺少 07 号分片后的两段画面。点击编号切换缺片位置，再点「验证解码」。推荐用新版 Chrome，无需登录或上传文件。
+[打开帆船录屏](https://ksuserkqy.github.io/moonWebMRescue/)，直接播放缺少 07 号分片后的两段画面。点击编号切换缺片位置，再点「验证解码」。点「下载 ZIP」可一次保存全部视频段和验证报告。推荐用新版 Chrome，无需登录或上传文件。
 
 [![缺少 07 号时，帆船录屏保留 48 和 50 帧，斜纹标出被跳过的区间](docs/preview.png)](https://ksuserkqy.github.io/moonWebMRescue/)
 

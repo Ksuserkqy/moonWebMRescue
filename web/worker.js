@@ -51,10 +51,20 @@ self.onmessage = async ({ data }) => {
         progress => self.postMessage({id, progress}));
       return self.postMessage({ id, decode });
     }
-    if (action !== "output") {
-      verification?.abort();
-      report = null;
+    if (action === "output" || action === "archive") {
+      // Blob snapshots only the validated ranges. A backing buffer can
+      // contain discarded bytes or other segments that are still in use.
+      const parts = [];
+      const emit = (raw, offset, size) => parts.push(raw.subarray(offset, offset + size));
+      const zip = action === "archive";
+      const ok = zip ? webmRescue.archive(new TextEncoder().encode(data.summary), emit) :
+        webmRescue.output(index, emit);
+      if (!ok) throw new Error("Unavailable output");
+      const type = zip ? "application/zip" : "video/webm";
+      return self.postMessage({ id, file: new Blob(parts, {type}) });
     }
+    verification?.abort();
+    report = null;
     if (action === "folder") {
       const error = await readFolder(data.entries);
       if (error) return self.postMessage({ id, error });
@@ -67,15 +77,6 @@ self.onmessage = async ({ data }) => {
       const result = JSON.parse(webmRescue.inspect(parts, data.keepPrefix, observed));
       report = result.report;
       self.postMessage({ id, ...result });
-    } else if (action === "output") {
-      // Blob snapshots the two views. Never transfer a backing buffer: it
-      // can contain discarded bytes or other segments still in use.
-      const parts = [];
-      const ok = webmRescue.output(index, (raw, offset, size) => {
-        parts.push(raw.subarray(offset, offset + size));
-      });
-      if (!ok) throw new Error("Unavailable output");
-      self.postMessage({ id, file: new Blob(parts, {type: "video/webm"}) });
     }
   } catch {
     self.postMessage({ id, failed: true });

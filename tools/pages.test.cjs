@@ -1,6 +1,7 @@
 // Run from a fresh, signed-out profile. No real user files or cookies.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const {execFileSync} = require("node:child_process");
 const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { pathToFileURL } = require("node:url");
@@ -77,6 +78,7 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   await page.locator("#summary").filter({hasText:"94 帧"}).waitFor();
   await page.locator("#slots button").nth(0).click();
   await page.locator("#summary").filter({hasText:"没有可导出"}).waitFor();
+  assert.ok(await page.locator("#archive").isDisabled());
   await page.locator("#reset").click();
   await page.locator("#summary").filter({hasText:"110 帧"}).waitFor();
   await page.setInputFiles("#fileInput", {name:"recovered.webm", mimeType:"video/webm", buffer:recovered});
@@ -114,6 +116,16 @@ test("a shared Pages link opens the requested two gaps with prefix recovery", as
   const summary = JSON.parse(await download(page, "#save"));
   assert.deepEqual(summary.report.missing, [3,9]);
   assert.deepEqual(summary.decode.segments.map(s => s.video), [21,27,38]);
+  await page.keyboard.press("Escape");
+  const zip = await download(page, "#archive");
+  const report = execFileSync("python3", ["-c", `
+import io, sys, zipfile
+with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
+    assert z.namelist() == [f"recovered-{n}.webm" for n in (1, 2, 3)] + ["webmrescue.json"]
+    assert z.testzip() is None
+    sys.stdout.buffer.write(z.read("webmrescue.json"))
+  `], {input:zip});
+  assert.deepEqual(JSON.parse(report), {...summary, exported:3});
   assert.deepEqual(requests, live ? [["GET", url]] : []);
   await page.close();
 });

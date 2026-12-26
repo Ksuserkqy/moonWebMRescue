@@ -75,7 +75,12 @@
       <section class="results" aria-labelledby="resultsTitle">
         <div class="heading">
           <h2 id="resultsTitle">恢复结果</h2>
-          <button id="report" class="link"><svg class="icon"><use href="#ico-file"/></svg>查看报告</button>
+          <div class="resultActions">
+            <button id="report" class="link" disabled><svg class="icon"><use href="#ico-file"/></svg>查看报告</button>
+            <button id="archive" class="link" title="打包全部独立片段和 JSON 报告" disabled>
+              <svg class="icon"><use href="#ico-download"/></svg><span id="archiveLabel">下载 ZIP</span>
+            </button>
+          </div>
         </div>
         <p class="summary" id="summary" role="status" aria-live="polite">正在分析录屏…</p>
         <div id="segments"></div>
