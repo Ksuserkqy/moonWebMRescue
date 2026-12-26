@@ -101,6 +101,7 @@ fn video_track(b : Bytes, tracks : Element) -> Video? {
   }
   let mut w = None
   let mut h = None
+  let mut alpha = false
   guard settings.children(b, fn(e) {
       match e.id {
         0xb0 => {
@@ -111,7 +112,11 @@ fn video_track(b : Bytes, tracks : Element) -> Video? {
           guard h is None && e.uint(b) is Some(n) else { return false }
           h = Some(n)
         }
-        0x53c0 => return e.uint(b) == Some(0)
+        // Chromium may declare AlphaMode even for opaque SimpleBlocks.
+        0x53c0 => {
+          guard !alpha && e.uint(b) is Some(0..<=1) else { return false }
+          alpha = true
+        }
         _ => ()
       }
       true

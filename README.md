@@ -23,6 +23,16 @@ moon test
 
 恢复过程只读清单和分片。[完整原片](fixtures/complete.webm)与两个 reference 文件供对照使用。可查阅[预期结果](fixtures/expected.json)。
 
+## 真实浏览器录制实验
+
+[Chrome 合成录制](fixtures/chrome/)保留 MediaRecorder 原始分片边界。第一个分片只有一个字节。完整录制可读取 70 帧，临时拿掉编号 7 后，恢复两段共 46 帧。逐个缺片测试会重新按源时间戳、压缩包摘要与原始字节检查结果。
+
+```sh
+moon run . -- --manifest fixtures/chrome/opaque/capture.json
+moon build --target js --release
+python3 tools/browser_check.py --all-gaps
+```
+
 ## 分析自己的录屏
 
 将私人数据留在本地被忽略的 `private/` 目录。命令行接受一个 WebM 文件或一份清单。默认只读。
@@ -73,7 +83,7 @@ let first : Bytes? = plan.output(0)
 
 [io.mbt](io.mbt) 读取清单或单文件，[main.mbt](main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、单路 VP8 轨道及尺寸。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
 
-支持毫秒时间码、已知长度 Cluster、单帧 SimpleBlock、单路 VP8 视频。首块须为零偏移关键帧，块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。暂不处理音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
+支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock、单路 VP8 视频。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`；文件末尾无法证明原录制是否还有更多内容。首块须为零偏移关键帧，块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。暂不处理音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
 
 实现参考 [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html)（EBML）、[RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html)（Matroska）、[RFC 6386](https://www.rfc-editor.org/rfc/rfc6386.html)（VP8）、[W3C 录制规范](https://www.w3.org/TR/mediastream-recording/)和 [WebM 容器指南](https://www.webmproject.org/docs/container/)。
 
