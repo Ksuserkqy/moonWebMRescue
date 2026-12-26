@@ -5,14 +5,15 @@ const path = require("node:path");
 
 async function record(alpha) {
   const canvas = document.createElement("canvas");
-  canvas.width = 320;
-  canvas.height = 180;
+  const voyage = Boolean(globalThis.drawVoyage);
+  canvas.width = voyage ? 960 : 320;
+  canvas.height = voyage ? 540 : 180;
   const ctx = canvas.getContext("2d", { alpha });
   const stream = canvas.captureStream(15);
   const recorder = new MediaRecorder(stream, {
     mimeType: "video/webm;codecs=vp8",
     videoKeyFrameIntervalDuration: 800,
-    videoBitsPerSecond: 200000,
+    videoBitsPerSecond: voyage ? 2000000 : 200000,
   });
   const chunks = [];
   recorder.ondataavailable = event => chunks.push(event.data);
@@ -20,15 +21,19 @@ async function record(alpha) {
     recorder.onstop = resolve;
     recorder.onerror = event => reject(event.error);
   });
-  recorder.start(220);
-  for (let i = 0; i < 70; i++) {
-    ctx.clearRect(0, 0, 320, 180);
-    ctx.fillStyle = alpha ? "rgba(20,39,44,0.35)" : "#14272c";
-    ctx.fillRect(0, 0, 320, 180);
-    ctx.fillStyle = "#fc7";
-    ctx.fillRect((i * 5) % 320, 50, 22, 35);
-    ctx.font = "bold 24px sans-serif";
-    ctx.fillText("FRAME " + i, 20, 150);
+  recorder.start(voyage ? 480 : 220);
+  for (let i = 0; i < (voyage ? 110 : 70); i++) {
+    if (voyage) {
+      globalThis.drawVoyage(ctx, i);
+    } else {
+      ctx.clearRect(0, 0, 320, 180);
+      ctx.fillStyle = alpha ? "rgba(20,39,44,0.35)" : "#14272c";
+      ctx.fillRect(0, 0, 320, 180);
+      ctx.fillStyle = "#fc7";
+      ctx.fillRect((i * 5) % 320, 50, 22, 35);
+      ctx.font = "bold 24px sans-serif";
+      ctx.fillText("FRAME " + i, 20, 150);
+    }
     await new Promise(resolve => setTimeout(resolve, 68));
   }
   recorder.stop();
@@ -43,6 +48,7 @@ async function main() {
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
   try {
     const page = await browser.newPage();
+    if (process.argv[3] === "--voyage") await page.evaluate(require("./voyage.cjs"));
     const chunks = await page.evaluate(record, process.argv[3] === "--alpha");
     const capture = {
       mime: "video/webm;codecs=vp8", sequence_base: 0, expected_count: chunks.length,

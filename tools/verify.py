@@ -42,9 +42,9 @@ def main():
         assert [s["frames"] for s in report["segments"]] == [10, 10]
         assert [(g["start_ms"], g["resume_ms"]) for g in report["gaps"]] == [(2000, 3000)]
         compare(Path(tmp))
-    for folder in ["opaque", "alpha"]:
+    for folder in ["opaque", "alpha", "voyage"]:
         run(sys.executable, "tools/browser_check.py", "fixtures/chrome/" + folder, "--all-gaps")
-    print("PASS  MoonBit × 4 targets · CLI · 20 reference packets · 37 Chrome scenarios")
+    print("PASS  MoonBit × 4 targets · CLI · 20 reference packets · 54 Chrome scenarios")
 
 
 if __name__ == "__main__":
