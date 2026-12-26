@@ -106,6 +106,7 @@ pub fn Recovery::frame_at(Self, Int32) -> FrameTrace?
 pub fn Recovery::output(Self, Int32) -> Bytes?
 pub fn Recovery::output_parts(Self, Int32) -> OutputParts?
 pub fn Recovery::packets(Self, Int32) -> Iter[Packet]?
+pub fn Recovery::zip_parts(Self, Bytes) -> Array[BytesView]?
 
 #derive(Eq, @json.ToJson)
 pub struct Report {

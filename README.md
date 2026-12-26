@@ -44,7 +44,10 @@ node tools/build-demo.mjs
 moon run . -- --input private/session.webm --json
 moon run . -- --manifest private/capture.json --keep-prefix --json
 moon run . -- --manifest private/capture.json --export --out-dir private/result
+moon run . -- --manifest private/capture.json --export --zip --out-dir private/bundle
 ```
+
+需要一次保存全部结果时，`--export --zip` 只生成 `webmrescue.zip`。其中每个 `recovered-N.webm` 都能单独打开，`webmrescue.json` 记录来源和跳过的时间窗。ZIP 未加密，含实际录屏内容。
 
 [使用指南](docs/usage.md)说明编号、空槽、分片 SHA-256、报告字段和退出码。若在传输前保存可信摘要，还能隔离结构看似正常但内容已经改变的分片。
 

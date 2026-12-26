@@ -18,6 +18,7 @@ target/
 
 # Local comparison artifacts
 /recovered-*.webm
+/webmrescue.zip
 __pycache__/
 *.pyc
 

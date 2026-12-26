@@ -150,6 +150,7 @@ def main():
         verify_visible_frames(Path(tmp))
     verify_frame_sources()
     run(sys.executable, "tools/continuation_check.py")
+    run(sys.executable, "tools/archive_check.py")
     # Includes the complete Chrome loss matrix and independent FFmpeg baselines.
     run(sys.executable, "tools/evaluate.py")
     run(sys.executable, "tools/av_check.py")

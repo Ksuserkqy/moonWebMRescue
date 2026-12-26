@@ -6,9 +6,13 @@
 
 以下工作已合入主分支。按功能归组，各组内从新到旧排列。
 
+### 批量保存
+
+- `--export --zip` 将各段视频和报告写入同一份 ZIP。使用纯 MoonBit 写出目录和 CRC-32，独立验证归档内容、冲突保护和写入失败回滚。
+
 ### 导出开销
 
-- 新增 `Recovery::output_parts`。命令行分两次写出，浏览器用同样的两个字节范围生成 Blob。提供[导出测量脚本](docs/validation.md#单文件导出内存)和输出一致性验证。
+- [#30](https://github.com/Ksuserkqy/moonWebMRescue/pull/30) 新增 `Recovery::output_parts`。命令行分两次写出，浏览器用同样的两个字节范围生成 Blob。提供[导出测量脚本](docs/validation.md#单文件导出内存)和输出一致性验证。
 
 ### 连续的单轨 VP8 录制
 

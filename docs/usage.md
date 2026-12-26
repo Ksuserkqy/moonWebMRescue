@@ -34,6 +34,16 @@ moon run . -- --manifest private/capture.json
 moon run . -- --manifest private/capture.json --export --out-dir private/result
 ```
 
+### 将所有片段和报告打包
+
+```sh
+moon run . -- --manifest private/capture.json --export --zip --out-dir private/bundle --trace-ms 3150 --json
+```
+
+只创建 `private/bundle/webmrescue.zip`，里面依次为各段独立的 `recovered-N.webm` 和 `webmrescue.json`。按序号与报告里的片段一一对应。包内报告和命令行的 JSON 相同，包含本次可选的定位结果。`--zip` 必须配合 `--export`。缺少有效片段时不写出，遇到同名文件或链接时停止。普通写入失败会尝试撤回本次新建的文件。
+
+ZIP 直接存放视频字节，不转码、不加密。包里的固定名称和报告不含本地路径。媒体本身可能包含敏感画面、声音和轨道信息，请妥善保管。单独分享诊断时可以只使用 JSON 报告。
+
 ### 从播放时间反查原始字节
 
 在「查看报告」中输入原始毫秒数，点「定位帧来源」。默认值取自打开报告时的播放进度。网页和 CLI 都用 MoonBit 的 `frame_at`，下载的 JSON 可附带本次查询。修改输入框、关闭报告或更换录制后清除查询结果。
@@ -80,7 +90,7 @@ python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps --keep-prefix
 
 清单示例见 [capture.json](../fixtures/capture.json)。`directory` 指向清单所在目录下的一级子目录，也可填 `.`。`pattern` 中连续的 1–10 个 N 表示最小补零位数，例如 `cam-NNN.part`。`sequence_base` 是第一个编号，`expected_count` 是包括缺片的总槽位数。清单为 UTF-8 JSON，最大 64 KiB，`mime` 可填 `video/webm`、`video/webm;codecs=vp8` 或 `video/webm;codecs=vp8,opus`。空文件视为缺片，路径越界、符号链接、非法清单或读失败会中止。
 
-`--json` 将一份 JSON 报告写入标准输出。顶层含 `schema_version`、`validation`（`structure_only` 或 `structure_and_checksums`）、`error`、`exported`（成功写出的文件数）和 `report`（未能读取输入时为 null）。`report.segments` 逐簇列出字节来源，`report.gaps` 列出缺片与丢弃原因，未知时间字段省略。报告不含文件路径或视频载荷。退出码 0 表示至少一段通过结构检查且请求的导出完成，2 表示参数或读取错误，3 表示无有效片段，4 表示写入失败。
+`--json` 将一份 JSON 报告写入标准输出。顶层含 `schema_version`、`validation`（`structure_only` 或 `structure_and_checksums`）、`error`、`exported`（成功导出的视频段数，打包时不计 JSON）和 `report`（未能读取输入时为 null）。`report.segments` 逐簇列出字节来源，`report.gaps` 列出缺片与丢弃原因，未知时间字段省略。报告不含文件路径或视频载荷。退出码 0 表示至少一段通过结构检查且请求的导出完成，2 表示参数或读取错误，3 表示无有效片段，4 表示写入失败。
 
 ```sh
 moon run . -- --json
