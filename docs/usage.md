@@ -6,7 +6,7 @@
 
 ## 离线体验
 
-自行构建需要 MoonBit 与 Node.js 24。用新版 Chrome 打开单文件演示。可从 [GitHub Actions 最近一次成功的 main 构建](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) 下载并解压 `WebMRescue-offline`（GitHub 登录后下载），或在仓库根目录自行构建。
+从 [最新正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 下载以 `-offline.html` 结尾的文件，直接用新版 Chrome 打开。需要命令行时，下载 `-cli.zip` 并按[包内说明](cli.md)运行。也可以安装 MoonBit 与 Node.js 24，在仓库根目录自行构建。
 
 ```sh
 node tools/build-demo.mjs
