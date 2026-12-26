@@ -21,11 +21,12 @@ python3 tools/av_check.py
 
 透明测试还需要 FFmpeg 的 libvpx 解码器。脚本从原始视频包识别 BlockAdditional，独立解出 alpha 平面，对每个输出帧的透明度像素计算 SHA-256 并逐帧核对。原始 alpha 样本的画面随时间变化，可以避免全不透明图像掩盖透明度丢失。
 
-要生成第二组独立录制，可在装有 Playwright 和 Chrome 的环境执行以下命令。脚本只接受不存在的目标目录，整个运行无需访问屏幕或输入设备。
+要生成第二组独立录制，可在装有 playwright-core 1.62.1 和 Chrome 的环境执行以下命令。脚本只接受不存在的目标目录，每次均创建断网浏览器上下文，无需访问屏幕或输入设备。
 
 ```sh
 node tools/record.cjs _build/new-av --av
 moon run . -- --manifest _build/new-av/capture.json
+python3 tools/av_check.py _build/new-av
 node tools/record.cjs _build/new-voyage --voyage
 python3 tools/browser_check.py _build/new-voyage --all-gaps
 node tools/record.cjs _build/new-capture

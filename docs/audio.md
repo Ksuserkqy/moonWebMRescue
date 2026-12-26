@@ -24,3 +24,19 @@ python3 tools/av_check.py
 在[这组固定录制](../fixtures/chrome/av/)中，1 次完整输入加 20 次逐片移除，共有 35 个输出段，累计 1,203 个视频包与 1,357 个音频包。相同原包会出现在不同场景中。每段单独启动 FFmpeg，核对两轨的包顺序、原始 PTS、关键帧标志、编码 SHA-256、逐帧解码图像和音频样本数。再从第三包开始逐样本比较 16 位 PCM，包括缺片后重新解出的同步脉冲。测试结果只覆盖固定样例和本次使用的解码器。
 
 参考 [Matroska 的 A_OPUS 映射](https://www.matroska.org/technical/codec_specs.html#a_opus)、[RFC 7845 §4.6](https://www.rfc-editor.org/rfc/rfc7845.html#section-4.6) 与 [RFC 6716 §3](https://www.rfc-editor.org/rfc/rfc6716.html#section-3)。
+
+## 验证另一组录制
+
+Chrome 按调度时刻交付分片。同一个生成脚本会产生不同的分片数，甚至在分片数一样时也会切开不同的帧。源录制需为 [record.cjs](../tools/record.cjs) 的完整合成脉冲样例。自定义输入仍要求实测的编码布局、单声道、60 ms Opus 包与能在断点后验证的同步脉冲。下面的录制命令需要 Chrome、playwright-core 1.62.1 和一个尚不存在的输出目录。
+
+```sh
+moon build --target js --release
+node tools/record.cjs _build/new-av --av
+python3 tools/av_check.py _build/new-av
+```
+
+工具仅对完整的合成控制录制做逐片缺失实验。它按清单枚举 2 到 256 片，以 ffprobe 的实际时间戳和帧位置计算预期输出。原始分片不变，移除操作在临时副本中完成。请勿用它处理私人录屏，实际恢复请使用 CLI 或离线页面。
+
+在 Chrome 159.0.8154.113 上另外录制两次。第一次有 21 个分片，对照 22 种输入得到 36 段。第二次有 20 个分片，对照 21 种输入得到 34 段。两次均通过包摘要、画面、音频样本数和预热后 PCM 检查。具体数值取决于录制时的调度，仓库不依赖这两份临时素材。
+
+CI 保留固定录制的 20 片、70 帧视频、80 个音频包和累计结果断言。另用临时副本将 010.bin 从中间一分为二，原始字节顺序不变。新的 21 片布局含一次完整输入和逐片移除的 21 种情况。这 22 个用例检查分片边界改变，不增加独立录制数量。

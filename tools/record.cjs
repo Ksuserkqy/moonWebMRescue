@@ -1,5 +1,5 @@
 // Optional test corpus generator. No camera, microphone, display or network input.
-const { chromium } = require("playwright");
+const { chromium } = require("playwright-core");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -62,10 +62,13 @@ async function record({alpha, av}) {
 
 async function main() {
   const dir = process.argv[2];
+  if (process.argv.length > 4 || ![undefined, "--alpha", "--av", "--voyage"].includes(process.argv[3])) {
+    throw new Error("Usage: node tools/record.cjs NEW_FOLDER [--av | --alpha | --voyage]");
+  }
   if (!dir || fs.existsSync(dir)) throw new Error("Provide a new directory for the capture");
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
   try {
-    const page = await browser.newPage();
+    const page = await browser.newPage({offline:true});
     if (process.argv[3] === "--voyage") await page.evaluate(require("./voyage.cjs"));
     const av = process.argv[3] === "--av";
     const chunks = await page.evaluate(record, {alpha: process.argv[3] === "--alpha", av});
