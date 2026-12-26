@@ -55,7 +55,7 @@ header { background: var(--paper); border-bottom: 1px solid var(--line); }
 .link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 4px; }
 .quiet { padding: 0 13px; border: 1px solid #becac6; margin-left: auto; }
 .titleRow { padding: 24px 0 18px; gap: 18px; flex-wrap: wrap; }
-.name { gap: 12px; min-width: 0; }
+.name { gap: 12px; min-width: 0; max-width: 100%; }
 h1 { font-size: 1.65rem; font-weight: 685; line-height: 1.36; letter-spacing: -.025em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #kind { color: #3c5750; background: #e3eae5; font-size: .8rem; padding: 3px 8px; border-radius: 5px; flex-shrink: 0; }
 #meta { color: var(--muted); font-size: .91rem; }
@@ -139,6 +139,10 @@ footer .link { color: var(--muted); font-size: inherit; }
 dialog { color: inherit; width: min(630px,92%); max-height: 86vh; border-radius: var(--corner); border: 0; padding: 22px 26px; box-shadow: 0 16px 60px #14312633; }
 dialog::backdrop { background: #0e20278f; }
 #details { line-height: 1.75; font-size: .95rem; margin-top: 16px; overflow-wrap: anywhere; }
+.pick { width: 100%; gap: 14px; text-align: left; justify-content: flex-start; padding: 16px; border: 1px solid var(--line); margin-top: 12px; }
+.pick:hover { background: var(--mint); border-color: var(--pine); }
+.pick .icon { color: var(--pine); width: 24px; height: 24px; }
+.pick small { display: block; color: var(--muted); font-size: .9rem; font-weight: 400; margin-top: 3px; }
 #details p { margin: 14px 0; }
 #details pre { font: .86rem/1.55 var(--mono); white-space: pre-wrap; user-select: text; }
 #details table { width: 100%; border-collapse: collapse; font-size: .9rem; margin: 10px 0 18px; }

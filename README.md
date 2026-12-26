@@ -12,7 +12,7 @@
 node tools/build-demo.mjs
 ```
 
-打开 `_build/webmrescue.html`，无需启动服务器。默认缺少 7 号分片。播放两段结果，点击 8 号，保留帧数变为 86。勾选「保留断点前的完整帧」，观察结果增至 94 帧。点击 0 号和「恢复全部」，预期依次保留 0 和 110 帧。点击「查看报告」检查来源，点击片段旁的下载图标保存 WebM。可在「打开录屏」中选取自己的单文件。页面使用和 CLI 相同的 MoonBit 库，不上传视频。详见[工作台说明](web/PRODUCT.md)。
+打开 `_build/webmrescue.html`，无需启动服务器。默认缺少 7 号分片。播放两段结果，点击 8 号，保留帧数变为 86。勾选「保留断点前的完整帧」，观察结果增至 94 帧。点击 0 号和「恢复全部」，预期依次保留 0 和 110 帧。点击「查看报告」检查来源，点击片段旁的下载图标保存 WebM。可在「打开录屏」中选择一个 WebM 文件或包含 `capture.json` 的分片文件夹。页面使用和 CLI 相同的 MoonBit 库，不上传视频。详见[工作台说明](web/PRODUCT.md)。
 
 ![帆船实录移除 7 号分片后保留两段共 98 帧的离线预览](docs/preview.png)
 
@@ -60,6 +60,12 @@ moon run . -- --input private/session.webm --json
 moon run . -- --manifest private/capture.json
 moon run . -- --manifest private/capture.json --export --out-dir private/result
 ```
+
+### 直接打开分片文件夹
+
+在 Chrome 的离线页面中点击「打开录屏 → 选择分片文件夹」，选择包含 `capture.json` 的目录。例如选择仓库中的 `fixtures/`，应报告缺少 2 号，得到各 10 帧的两段。也可以选择 `fixtures/chrome/voyage/` 读取完整的 110 帧。目录导入会按实际文件分析，切换缺片位置的按钮仅用于内置示例。
+
+浏览器会列出所选目录内的文件。页面只读取根目录 `capture.json` 与按清单精确匹配的分片内容，其他子目录中的同名文件不会填补缺口。文件名区分大小写。空目录不会出现在浏览器文件列表中，清单指向空子目录时会提示检查目录。若浏览器不支持选择文件夹，可使用 CLI 的 `--manifest` 选项。
 
 ### 可选保留断点前的完整块
 

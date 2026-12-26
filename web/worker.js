@@ -1,14 +1,44 @@
 // A single owner for each capture. Only this worker materializes media.
 let chunks = [];
 let base = 0;
-self.onmessage = ({ data }) => {
+// File names are scoped to the explicitly chosen directory. Inspect only its
+// root manifest and the exact slots requested by the MoonBit resolver.
+async function readFolder(entries) {
+  const lookup = new Map(entries);
+  if (lookup.size !== entries.length) return "ambiguous_directory";
+  const manifest = lookup.get("capture.json");
+  if (!manifest) return "missing_manifest";
+  if (manifest.size > 65536) return "manifest_too_large";
+  const raw = await manifest.arrayBuffer();
+  let text;
+  try {
+    text = new TextDecoder("utf-8", {fatal: true, ignoreBOM: true}).decode(raw);
+  } catch { return "invalid_utf8"; }
+  const spec = JSON.parse(webmRescue.manifest(text));
+  if (spec.error) return spec.error;
+  const path = spec.directory === "." ? "" : spec.directory + "/";
+  if (path && !entries.some(([name]) => name.startsWith(path))) return "invalid_directory";
+  const files = spec.names.map(name => lookup.get(path + name));
+  if (files.reduce((n, f) => n + (f?.size || 0), 0) > 268435456) return "input_too_large";
+  const parts = [];
+  for (const f of files) {
+    parts.push(f?.size ? new Uint8Array(await f.arrayBuffer()) : new Uint8Array());
+  }
+  chunks = parts;
+  base = spec.base;
+}
+
+self.onmessage = async ({ data }) => {
   const { id, action, index } = data;
   try {
-    if (action === "load") {
+    if (action === "folder") {
+      const error = await readFolder(data.entries);
+      if (error) return self.postMessage({ id, error });
+    } else if (action === "load") {
       chunks = data.chunks;
       base = data.base;
     }
-    if (action === "load" || action === "simulate") {
+    if (action === "folder" || action === "load" || action === "simulate") {
       const parts = chunks.map((bytes, i) => i === index ? new Uint8Array() : bytes);
       const report = JSON.parse(webmRescue.inspect(parts, base, data.keepPrefix));
       self.postMessage({ id, report });
