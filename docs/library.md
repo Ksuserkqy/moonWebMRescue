@@ -14,6 +14,8 @@ let report = plan.report
 let first : Bytes? = plan.output(0)
 ```
 
+原始 JSON 文本用 `@rescue.parse_manifest(text)`，它还会限制长度、拒绝重复键。清单嵌在更大的 JSON 文档中时，用 `@json.parse(text, reject_duplicate_keys=true)` 解析外层，再调用 `@json.from_json`。两条路径都会检查目录和文件名、编号范围、媒体类型及摘要。通用 JSON 解码收到的是已解析的值，外层原始大小和重复键由调用者检查。
+
 已解析的清单可调用 `manifest.recover(chunks, observed=Some(digests))`。由宿主为每个存在的槽位计算 SHA-256，缺片位置传空字符串。没有预期摘要则省略 `observed`。该接口会拒绝长度不一致或摘要缺失的观测值。
 
 [公开接口](../rescue/pkg.generated.mbti)同时给出初始化数据、片段、视频簇和丢弃区的来源。字节范围左闭右开，首尾偏移分别相对于对应分片。样例第二段的范围为 `[3:900, 4:12194)`，标记的前两个字节位于 003。时间窗只使用被拒视频簇的可读时间码和下一次有效起点，无法确定的边界留空。`last_ms` 是最后一帧的时间戳，不代表播放结束时间。

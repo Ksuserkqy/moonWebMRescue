@@ -60,7 +60,7 @@ moon run . -- --manifest private/capture.json --export --zip --out-dir private/b
 
 需要一次保存全部结果时，`--export --zip` 只生成 `webmrescue.zip`。其中每个 `recovered-N.webm` 都能单独打开，`webmrescue.json` 记录来源和跳过的时间窗。ZIP 未加密，含实际录屏内容。
 
-[使用指南](docs/usage.md)说明编号、空槽、分片 SHA-256、报告字段和退出码。若在传输前保存可信摘要，还能隔离结构看似正常但内容已经改变的分片。
+[使用指南](docs/usage.md)说明编号、空槽、分片 SHA-256、报告字段和退出码。若在传输前保存可信摘要，还能隔离结构看似正常但内容已经改变的分片。MoonBit 应用也能在[自己的 JSON 文档中嵌入清单](docs/library.md#复用-moonbit-恢复库)，复用同一套字段校验。
 
 ## 怎样判断恢复质量
 

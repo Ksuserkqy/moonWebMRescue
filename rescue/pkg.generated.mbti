@@ -75,7 +75,7 @@ pub struct Integrity {
   mismatched : Array[Int32]
 }
 
-#derive(@json.FromJson, @json.ToJson)
+#derive(@json.ToJson)
 pub struct Manifest {
   mime : String
   sequence_base : Int32
@@ -87,6 +87,7 @@ pub struct Manifest {
 pub fn Manifest::filename(Self, Int32) -> String?
 pub fn Manifest::recover(Self, Array[Bytes], observed? : Array[String]?, keep_prefix? : Bool) -> Result[Recovery, String]
 pub fn Manifest::with_sha256(Self, Array[String]) -> Result[Self, String]
+pub impl @json.FromJson for Manifest
 
 #derive(@json.ToJson)
 pub struct NumberedFiles {
