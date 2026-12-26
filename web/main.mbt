@@ -5,10 +5,11 @@ extern "js" fn register(
   manifest : (String) -> String,
   inspect : (FixedArray[Bytes], Bool, FixedArray[String]) -> String,
   materialize : (Int32) -> Bytes,
+  trace : (Int32) -> String,
   begin : (Int32) -> Bool,
   next : ((String, Int32, Bool, Bytes, Int32, Int32) -> Unit) -> Bool,
 ) -> Unit =
-  #| (manifest, inspect, materialize, begin, next) => { globalThis.webmRescue = { manifest, inspect, materialize, begin, next }; }
+  #| (manifest, inspect, materialize, trace, begin, next) => { globalThis.webmRescue = { manifest, inspect, materialize, trace, begin, next }; }
 
 ///|
 fn failure(code : String) -> String {
@@ -65,6 +66,13 @@ fn main {
         return b""
       }
       bytes
+    },
+    fn(ms) {
+      current
+      .bind(plan => plan.frame_at(ms))
+      .map(@json.to_json)
+      .unwrap_or(@json.null)
+      .stringify()
     },
     fn(index) {
       cursor = current.bind(plan => plan.packets(index))

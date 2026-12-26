@@ -364,7 +364,10 @@ $("fullscreen").onclick = async () => {
   else video.webkitEnterFullscreen?.();
 };
 
+let displayedTrace;
 function modal(title, save = false) {
+  displayedTrace = undefined;
+  $("save").disabled = false;
   $("dialogTitle").textContent = title;
   $("save").hidden = !save;
   $("details").replaceChildren();
@@ -380,6 +383,7 @@ $("guide").onclick = () => {
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
     "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
+    "「查看报告」可输入原始毫秒数，定位不晚于该时刻的最近一帧。仅限各段首末帧之间，缺口内不推测画面。查询后，下载的报告会包含本次定位。",
     "「验证解码」使用浏览器 WebCodecs，逐段核对视频、透明度和音频的解码数量与原始时间戳。验证时不播放声音。结果仅适用于当前输入，无法证明与丢失的原片完全一致。",
     "双轨示例含每秒一次的短脉冲，预览默认静音。每段开头两个音频包用于解码预热，声音可能与原录制有差异。透明示例用方格衬底展示透明度。",
     "每段单独下载，保留原始视频簇。结构校验不能证明每一帧都能解码。请使用项目的 FFmpeg 对照命令独立复核。",
@@ -428,11 +432,68 @@ $("verify").onclick = async () => {
     if (version === generation) $("verify").disabled = false;
   }
 };
+function addTrace(area) {
+  const form = el("form", "trace");
+  const label = el("label", "", "原始时间（毫秒）");
+  label.htmlFor = "traceMs";
+  const input = el("input");
+  input.id = "traceMs";
+  input.inputMode = "numeric";
+  input.autocomplete = "off";
+  input.value = $("seek").value;
+  const query = el("button", "quiet", "定位帧来源");
+  query.type = "submit";
+  const answer = el("div", "traceAnswer");
+  answer.setAttribute("role", "status");
+  const hint = "仅在片段首末帧之间查找不晚于该时间的最近一帧。";
+  answer.textContent = hint;
+  input.oninput = () => {
+    displayedTrace = undefined;
+    answer.textContent = hint;
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (query.disabled) return;
+    const raw = input.value;
+    const ms = Number(raw);
+    if (!/^[0-9]{1,10}$/.test(raw) || ms > 2147483647) {
+      answer.textContent = "请输入 0 到 2147483647 之间的整数毫秒数。";
+      return;
+    }
+    const version = generation;
+    query.disabled = $("save").disabled = true;
+    $("dialog").scrollTop = 0;
+    answer.textContent = "正在查找…";
+    try {
+      const {trace} = await request("trace", ms);
+      if (generation !== version || !form.isConnected || input.value !== raw) return;
+      displayedTrace = trace;
+      const {frame} = trace;
+      if (!frame) {
+        answer.textContent = time(ms) + " 不在任何片段的首末帧范围内。";
+        return;
+      }
+      const type = frame.key ? "关键帧" : "预测帧";
+      answer.replaceChildren(el("strong", "", "片段 " + two(frame.segment_index + 1) +
+        " · " + time(frame.pts_ms) + " · " + type));
+      for (const [name, span] of [["VP8", frame.source], ["Alpha", frame.alpha]]) {
+        if (span) answer.append(el("div", "", name + " " + spanText(span) + " · " + span.bytes + "\u00a0字节"));
+      }
+    } catch {
+      if (form.isConnected) answer.textContent = "无法定位，请重新打开录屏。";
+    } finally {
+      if (form.isConnected) query.disabled = $("save").disabled = false;
+    }
+  };
+  form.append(label, input, query, answer);
+  area.append(form);
+}
 $("report").onclick = () => {
   const area = modal("恢复报告", true);
   const limited = report.error?.endsWith("_limit");
   const intro = limited ? "已触发资源上限，所有待导出片段均已清空。" : report.header ? "头部来自 " + spanText(report.header) + "。偏移从 0 开始，右端不计入范围。" :
     "录制头不可用。";
+  if (report.segments.length) addTrace(area);
   area.append(el("p", "", intro));
   area.append(el("p", "", report.keep_prefix ? "已启用断点前完整帧保留。标为「前缀」的行只包含断点前的完整块。" :
     "当前策略仅保留完整视频簇。"));
@@ -474,8 +535,10 @@ $("report").onclick = () => {
     for (const c of s.clusters) {
       const row = table.insertRow();
       const count = s.audio ? c.frames + " / " + c.audio_packets : c.frames;
-      const title = time(c.start_ms) + (c.boundary === "prefix" ? " 前缀" : "");
-      for (const text of [title, count, spanText(c.source)]) row.insertCell().textContent = text;
+      const title = row.insertCell();
+      title.append(el("span", "", time(c.start_ms)));
+      if (c.boundary === "prefix") title.append(" 前缀");
+      for (const text of [count, spanText(c.source)]) row.insertCell().textContent = text;
     }
     area.append(table);
   });
@@ -485,7 +548,7 @@ $("report").onclick = () => {
 };
 $("save").onclick = () => {
   const data = { schema_version: 1, validation: report.integrity ? "structure_and_checksums" : "structure_only",
-    error: report.error || null, report, exported: 0, decode: verification || undefined };
+    error: report.error || null, report, exported: 0, trace: displayedTrace, decode: verification || undefined };
   saveFile(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}), "webmrescue.json");
 };
 function markSlots() {

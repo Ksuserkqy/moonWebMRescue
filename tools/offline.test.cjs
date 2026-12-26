@@ -404,3 +404,60 @@ test("WebCodecs checks each recovered track and never reuses stale results", asy
   assert.deepEqual(faults, []);
   await page.close();
 });
+
+test("trace a frame in the report and compare the original bytes with the CLI", async t => {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  t.after(() => browser.close());
+  const {page, faults} = await open(browser, 1366, 860);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webmrescue-trace-"));
+  t.after(() => fs.rmSync(tmp, {recursive:true, force:true}));
+  for (const name of ["capture.json", "chunks"]) {
+    fs.cpSync(path.join(root, "fixtures", name), path.join(tmp, name), {recursive:true});
+  }
+  await page.setInputFiles("#folderInput", tmp);
+  await page.locator("#summary").filter({hasText:"20 帧"}).waitFor();
+  await page.locator("#report").click();
+  const field = page.locator("#traceMs");
+  const result = page.locator(".traceAnswer");
+  const query = async ms => {
+    await field.fill(String(ms));
+    await field.press("Enter");
+  };
+  await query("1e2");
+  await result.filter({hasText:"整数毫秒"}).waitFor();
+  await query(2200);
+  await result.filter({hasText:"不在任何片段"}).waitFor();
+  const gap = JSON.parse(await download(page, page.locator("#save")));
+  assert.deepEqual(gap.trace, {requested_ms:2200, frame:null});
+  await query(3150);
+  await result.filter({hasText:/4178\s字节/}).waitFor();
+  for (const width of [320, 390, 1366]) {
+    await page.setViewportSize({width, height:800});
+    await page.locator("#dialog").evaluate(d => {d.scrollTop = 0;});
+    assert.ok(await page.evaluate(() => ["#dialog", ".trace", ".traceAnswer"].every(s => {
+      const node = document.querySelector(s);
+      return node.scrollWidth <= node.clientWidth + 1;
+    })), "trace form overflow at " + width);
+    if (process.env.CAPTURE_DIR) {
+      await page.screenshot({path:path.join(process.env.CAPTURE_DIR, "trace" + width + ".png")});
+    }
+  }
+  const run = spawnSync(process.execPath, [cli, "--json", "--trace-ms", "3150"],
+      {cwd:root, encoding:"utf8"});
+  assert.equal(run.status, 0);
+  const actual = JSON.parse(await download(page, page.locator("#save")));
+  assert.deepEqual(actual.trace, JSON.parse(run.stdout).trace);
+  await field.fill("0");
+  assert.equal(JSON.parse(await download(page, page.locator("#save"))).trace, undefined);
+  await page.keyboard.press("Escape");
+  await page.locator("#sample").click();
+  await page.locator("#examples").selectOption("alpha");
+  await page.locator("#report").click();
+  await page.locator(".trace button").click();
+  await result.filter({hasText:"Alpha"}).waitFor();
+  const alpha = JSON.parse(await download(page, page.locator("#save")));
+  assert.ok(alpha.trace.frame.alpha.bytes > 0);
+  assert.ok(!JSON.stringify(alpha.trace).includes("payload"));
+  assert.deepEqual(faults, []);
+  await page.close();
+});

@@ -40,6 +40,10 @@ async function readFolder(entries) {
 self.onmessage = async ({ data }) => {
   const { id, action, index } = data;
   try {
+    if (action === "trace") {
+      const frame = JSON.parse(webmRescue.trace(index));
+      return self.postMessage({id, trace:{requested_ms:index, frame}});
+    }
     if (action === "verify") {
       verification?.abort();
       verification = new AbortController();

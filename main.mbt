@@ -73,12 +73,36 @@ extern "js" fn set_status(code : Int32) -> Unit =
   #| (code) => { process.exitCode = code; }
 
 ///|
+fn show_source(label : String, s : @rescue.Source) -> Unit {
+  println(
+    "  \{label} 原始载荷 [\{s.first_chunk}:\{s.first_offset}, \{s.last_chunk}:\{s.end_offset})，\{s.bytes} 字节",
+  )
+}
+
+///|
+fn show_trace(ms : Int32, frame : @rescue.FrameTrace?) -> Unit {
+  guard frame is Some(found) else {
+    println("\{ms} ms 不在保留的首末帧范围内。")
+    return
+  }
+  let kind = if found.key { "关键帧" } else { "预测帧" }
+  println(
+    "\{ms} ms 对应片段 \{found.segment_index+1} 的 \{found.pts_ms} ms \{kind}。",
+  )
+  show_source("VP8", found.source)
+  if found.alpha is Some(plane) {
+    show_source("Alpha", plane)
+  }
+}
+
+///|
 fn respond(
   json : Bool,
   status : Int32,
   code : String?,
   report~ : @rescue.Report? = None,
   exported~ : Int32 = 0,
+  trace~ : (Int32, @rescue.FrameTrace?)? = None,
 ) -> Unit {
   if json {
     let validation = if report is Some(value) && value.integrity is Some(_) {
@@ -93,10 +117,19 @@ fn respond(
       "report": report.map(@json.to_json).unwrap_or(@json.null),
       "exported": @json.to_json(exported),
     }
+    if trace is Some((ms, frame)) && result is Object(fields) {
+      fields["trace"] = {
+        "requested_ms": @json.to_json(ms),
+        "frame": frame.map(@json.to_json).unwrap_or(@json.null),
+      }
+    }
     println(result.stringify())
   } else {
     if report is Some(value) {
       explain(value)
+    }
+    if trace is Some((ms, frame)) {
+      show_trace(ms, frame)
     }
     if status == 2 && code is Some(reason) {
       println("输入错误（\{reason}），请使用 --help 查看用法。")
@@ -138,16 +171,17 @@ fn main {
     Err(code) => return respond(json, 2, Some(code))
   }
   let report = Some(plan.report)
+  let trace = opts.trace_ms.map(ms => (ms, plan.frame_at(ms)))
   if plan.report.error is Some(reason) {
-    return respond(json, 3, Some(reason), report~)
+    return respond(json, 3, Some(reason), report~, trace~)
   }
   if opts.output is Some(dir) {
     let exported = plan.report.segments.length()
     let code = write_outputs(dir, exported, i => plan.output(i).unwrap())
     if code != "" {
-      return respond(json, 4, Some(code), report~)
+      return respond(json, 4, Some(code), report~, trace~)
     }
-    return respond(json, 0, None, report~, exported~)
+    return respond(json, 0, None, report~, exported~, trace~)
   }
-  respond(json, 0, None, report~)
+  respond(json, 0, None, report~, trace~)
 }
