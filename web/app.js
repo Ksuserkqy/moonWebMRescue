@@ -16,6 +16,16 @@ const issues = {
   scan_limit: "解析次数达到上限，已停止扫描。",
   report_limit: "扫描范围或异常位置过多，已停止分析。",
   output_limit: "输出段数或重复头部的总大小超过限制。",
+  missing_manifest: "请选取根目录含 capture.json 的分片文件夹。",
+  invalid_utf8: "capture.json 需要使用 UTF-8 编码。",
+  invalid_manifest: "无法解析 capture.json，请检查字段和重复的键。",
+  manifest_too_large: "capture.json 不得超过 64 KiB。",
+  unsupported_mime: "清单的 mime 需要指定 VP8 WebM 视频。",
+  invalid_directory: "未找到清单指定的分片子目录或其中没有文件。",
+  ambiguous_directory: "目录里有重复路径，请核对分片名称。",
+  invalid_path: "清单的 directory 或 pattern 无效，只能使用当前目录或直接子目录。",
+  invalid_range: "分片编号范围无效，最多支持 65,536 个分片。",
+  input_too_large: "清单所列分片的总大小超过 256 MiB。",
   missing_header: "录制头随首片丢失，无法验证轨道。请恢复首片或选择其他编号。",
   invalid_ebml: "缺少有效 WebM 录制头。请选择从录制开头保存的文件。",
   unsupported_tracks: "需要单路 VP8 视频。请检查是否包含音轨或其他编码。",
@@ -55,7 +65,7 @@ function button(cls, title, action) {
 }
 
 let worker, report, selection = -1, slot = 7, generation = 0, currentUrl;
-let sample = true, duration = 0, origin = 0, task = 0;
+let sample = true, folder = false, duration = 0, origin = 0, task = 0;
 const pending = new Map();
 const engineURL = URL.createObjectURL(new Blob([bytes($("engine").textContent)],
   { type: "text/javascript" }));
@@ -79,11 +89,11 @@ function startWorker() {
     worker = null;
   };
 }
-function request(action, index, chunks) {
+function request(action, index, chunks, entries) {
   return new Promise((resolve, reject) => {
     const id = ++task;
     pending.set(id, {resolve, reject});
-    worker.postMessage({ id, action, index, chunks, base: 0, keepPrefix: $("prefix").checked },
+    worker.postMessage({ id, action, index, chunks, entries, base: 0, keepPrefix: $("prefix").checked },
       chunks ? chunks.map(data => data.buffer) : []);
   });
 }
@@ -219,7 +229,6 @@ function render() {
   $("report").disabled = false;
   $("simulation").hidden = !sample;
   $("sample").hidden = sample;
-  $("kind").textContent = sample ? "示例录屏" : "本地文件";
 }
 function markSelected() {
   document.querySelectorAll(".segment").forEach((node, i) => {
@@ -329,7 +338,7 @@ $("guide").onclick = () => {
   for (const text of [
     "示例来自 Chrome 对原创帆船动画的录制。默认移除第 7 号分片。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
-    "「打开录屏」支持单路 VP8 WebM 文件，最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
+    "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。视频须为单路 VP8，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
     "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
     "每段单独下载，保留原始视频簇。结构校验不能证明每一帧都能解码。请使用项目的 FFmpeg 对照命令独立复核。",
   ]) area.append(el("p", "", text));
@@ -394,15 +403,20 @@ async function analyze(index, file) {
   $("summary").textContent = "正在分析录屏…";
   for (const key of ["segments", "timeline", "scale", "validation"]) $(key).replaceChildren();
   sample = isSample;
-  if (load) $("name").textContent = file?.name || "湖上帆影";
+  if (load) {
+    folder = Boolean(file?.entries);
+    $("kind").textContent = sample ? "示例录屏" : folder ? "分片目录" : "本地文件";
+    $("name").textContent = file?.name || "湖上帆影";
+    $("meta").textContent = "";
+  }
   $("name").title = $("name").textContent;
   $("simulation").hidden = !sample;
   $("sample").hidden = sample;
   slot = index;
   try {
     let chunks;
-    if (load) {
-      startWorker();
+    if (load) startWorker();
+    if (load && !folder) {
       chunks = file ? [new Uint8Array(await file.arrayBuffer())] :
         JSON.parse($("demo").textContent).map(bytes);
       if (version !== generation) return;
@@ -414,8 +428,15 @@ async function analyze(index, file) {
       }
     }
     markSlots();
-    const result = await request(load ? "load" : "simulate", slot, chunks);
+    const action = !load ? "simulate" : folder ? "folder" : "load";
+    const result = await request(action, slot, chunks, file?.entries);
     if (version !== generation) return;
+    if (result.error) {
+      clearPlayer("未读入录屏");
+      $("summary").textContent = "无法分析分片";
+      notify(issues[result.error] || "读取分片失败，请检查录屏清单。");
+      return;
+    }
     report = result.report;
     render();
     if (report.segments.length) await select(0, false);
@@ -427,7 +448,32 @@ async function analyze(index, file) {
     notify("浏览器无法读取输入或启动分析。请用新版 Chrome 重新打开。");
   }
 }
-$("import").onclick = () => $("fileInput").click();
+$("import").onclick = () => {
+  const area = modal("打开本地录屏");
+  function option(id, symbol, title, description) {
+    const node = button("pick", title, () => {
+      $("dialog").close();
+      $(id).click();
+    });
+    const info = el("span", "", title);
+    info.append(el("small", "", description));
+    node.append(icon(symbol), info);
+    area.append(node);
+  }
+  option("fileInput", "file", "选择 WebM 文件", "分析单个录屏或已导出的片段。");
+  if ("webkitdirectory" in $("folderInput")) {
+    option("folderInput", "open", "选择分片文件夹", "按 capture.json 中的清单读取分片，标出缺失编号。");
+  }
+  area.append(el("p", "", "仅支持单路 VP8 视频，最大 256 MiB。选取文件夹时，浏览器会列出目录内文件，页面只读取清单和对应分片的内容。所有数据留在本机。"));
+};
+$("folderInput").onchange = () => {
+  const files = Array.from($("folderInput").files);
+  $("folderInput").value = "";
+  if (!files.length) return;
+  const name = files[0].webkitRelativePath.split("/")[0];
+  const entries = files.map(f => [f.webkitRelativePath.slice(name.length + 1), f]);
+  analyze(-1, {name, entries});
+};
 $("fileInput").onchange = () => {
   const file = $("fileInput").files[0];
   $("fileInput").value = "";

@@ -96,7 +96,10 @@ test("offline previews, downloads and all simulated losses match the CLI", async
       }
     }
   }
-  await page.setInputFiles("#fileInput", path.join(tmp, "7/out/recovered-2.webm"));
+  await page.locator("#import").click();
+  const [singlePicker] = await Promise.all([page.waitForEvent("filechooser"),
+    page.getByRole("button", { name: "选择 WebM 文件" }).click()]);
+  await singlePicker.setFiles(path.join(tmp, "7/out/recovered-2.webm"));
   const single = await readReport(page);
   assert.equal(single.keep_prefix, false);
   await page.locator("#prefix").check();
@@ -135,4 +138,75 @@ test("offline previews, downloads and all simulated losses match the CLI", async
     assert.deepEqual(errors, []);
     await screen.close();
   }
+});
+
+test("folder imports respect manifest paths, numbering, gaps and invalid inputs", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webmrescue-folder-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  t.after(() => browser.close());
+  const {page, faults} = await open(browser, 390, 844);
+  const capture = path.join(tmp, "capture.json");
+  const options = {mime: "video/webm", sequence_base: 98, expected_count: 5,
+    directory: "parts", pattern: "clip-NN.bin"};
+  const write = data => fs.writeFileSync(capture, JSON.stringify(data));
+  fs.mkdirSync(path.join(tmp, "parts"));
+  for (const i of [0, 1, 3, 4]) {
+    fs.copyFileSync(path.join(root, "fixtures/chunks", "00" + i + ".bin"),
+      path.join(tmp, "parts", "clip-" + (98 + i) + ".bin"));
+  }
+  // A matching basename outside the requested directory cannot fill a hole.
+  fs.writeFileSync(path.join(tmp, "clip-100.bin"), "decoy");
+  await page.locator("#import").click();
+  assert.ok(await page.locator("#dialog").evaluate(d => d.scrollWidth <= d.clientWidth));
+  if (process.env.CAPTURE_DIR) {
+    await page.screenshot({path: path.join(process.env.CAPTURE_DIR, "folder.png")});
+  }
+  const [picker] = await Promise.all([page.waitForEvent("filechooser"),
+    page.getByRole("button", { name:"选择分片文件夹" }).click()]);
+  await picker.setFiles(tmp);
+  await page.getByText(/根目录含 capture.json/).waitFor();
+  assert.ok(await page.locator("#report").isDisabled());
+  assert.equal(await page.locator(".segment").count(), 0);
+
+  write({ ...options, directory: ".." });
+  await page.setInputFiles("#folderInput", tmp);
+  await page.locator("#notice").filter({hasText:"直接子目录"}).waitFor();
+  fs.writeFileSync(capture, Buffer.from([0xfe, 0xff]));
+  await page.setInputFiles("#folderInput", tmp);
+  await page.locator("#notice").filter({hasText:"UTF-8"}).waitFor();
+  write(options);
+  await page.setInputFiles("#folderInput", tmp);
+  const actual = await readReport(page);
+  assert.deepEqual(actual.missing, [100]);
+  assert.deepEqual(actual.segments.map(s => s.frames), [10, 10]);
+  assert.equal(actual.segments[1].source.first_chunk, 101);
+  assert.equal(await page.locator("#kind").textContent(), "分片目录");
+  assert.ok(await page.locator("#simulation").isHidden());
+  assert.ok(!JSON.stringify(actual).includes(path.basename(tmp)));
+  const run = spawnSync(process.execPath, [cli, "--manifest", "capture.json", "--json", "--export"],
+    {cwd: tmp, encoding: "utf8"});
+  assert.equal(run.status, 0);
+  assert.deepEqual(actual, JSON.parse(run.stdout).report);
+  for (let i = 0; i < 2; i++) {
+    const file = await download(page, page.locator(".segment .plain").nth(i));
+    assert.ok(file.equals(fs.readFileSync(path.join(tmp, "recovered-" + (i + 1) + ".webm"))));
+  }
+
+  // Keep the folder when switching strategy, then accept a manifest pointing at ".".
+  await page.locator("#prefix").check();
+  assert.deepEqual(await readReport(page), {...actual, keep_prefix:true});
+  fs.writeFileSync(path.join(tmp, "record-1.webm"), "");
+  fs.copyFileSync(path.join(tmp, "recovered-2.webm"), path.join(tmp, "record-0.webm"));
+  write({ ...options, directory: ".", sequence_base: 0, expected_count: 2, pattern: "record-N.webm" });
+  await page.setInputFiles("#folderInput", tmp);
+  const final = await readReport(page);
+  assert.equal(final.keep_prefix, false);
+  assert.equal(final.segments[0].start_ms, 3000);
+  assert.deepEqual(final.missing, [1]);
+  await page.locator("#sample").click();
+  await page.locator("#summary").filter({hasText:"98 帧"}).waitFor();
+  assert.equal(await page.locator("#slots button").count(), 16);
+  assert.deepEqual(faults, []);
+  await page.close();
 });
