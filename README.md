@@ -2,7 +2,7 @@
 
 浏览器录屏分片上传中断后，剩余文件可能从一个视频块的中间开始。WebMRescue 先定位缺失的分片，再从可验证的关键帧位置继续读取，将缺口前后的完整片段分别导出，保留原始时间戳。
 
-当前为 MoonBit 命令行原型，提供一个可复现的 VP8 单视频轨实验。丢失的画面无法补回。
+提供纯 MoonBit 恢复库、命令行工具和可复现的 VP8 单视频轨实验。丢失的画面无法补回。
 
 ## 运行样例
 
@@ -23,6 +23,27 @@ moon test
 
 恢复过程只读清单和分片。[完整原片](fixtures/complete.webm)与两个 reference 文件供对照使用。可查阅[预期结果](fixtures/expected.json)。
 
+## 分析自己的录屏
+
+将私人数据留在本地被忽略的 `private/` 目录。命令行接受一个 WebM 文件或一份清单。默认只读。
+
+```sh
+moon run . -- --help
+moon run . -- --input private/session.webm --json
+moon run . -- --manifest private/capture.json
+moon run . -- --manifest private/capture.json --export --out-dir private/result
+```
+
+清单示例见 [capture.json](fixtures/capture.json)。`directory` 指向清单所在目录下的一级子目录，也可填 `.`。`pattern` 中连续的 1–10 个 N 表示最小补零位数，例如 `cam-NNN.part`。`sequence_base` 是第一个编号，`expected_count` 是包括缺片的总槽位数。清单为 UTF-8 JSON，最大 64 KiB，`mime` 填 `video/webm` 或 `video/webm;codecs=vp8`。空文件视为缺片，路径越界、符号链接、非法清单或读失败会中止。
+
+`--json` 将一份 JSON 报告写入标准输出。顶层含 `schema_version`、`validation`（`structure_only`）、`error`、`exported`（成功写出的文件数）和 `report`（未能读取输入时为 null）。`report.segments` 逐簇列出字节来源，`report.gaps` 列出缺片与丢弃原因，未知时间字段省略。报告不含文件路径或视频载荷。退出码 0 表示至少一段通过结构检查且请求的导出完成，2 表示参数或读取错误，3 表示无有效片段，4 表示写入失败。
+
+```sh
+moon run . -- --json
+moon build --target js --release
+node --test tools/cli.test.mjs
+```
+
 ## 导出并复核
 
 ```sh
@@ -30,7 +51,7 @@ moon run . -- --export
 python3 tools/compare.py
 ```
 
-第一条命令在仓库根目录创建 recovered-1.webm 和 recovered-2.webm。导出采用排他创建，遇到同名文件会停止。重新导出前请先将上次的结果移到其他目录。
+第一条命令在仓库根目录创建 recovered-1.webm 和 recovered-2.webm。导出预检整批目标，再逐个排他创建。遇到同名文件会停止，写入失败时尝试清理本批新建文件。突然断电或强制终止仍可能留下未写完的文件。重新导出前请先将上次的结果移到其他目录。
 
 第二条命令可选，需安装 Python 3、FFmpeg 和 ffprobe。它会对两段结果做解码检查，逐帧对比时间戳和压缩数据摘要，再试一次直接拼接剩余字节的对照实验。
 
@@ -50,7 +71,7 @@ let first : Bytes? = plan.output(0)
 
 ## 实现与限制
 
-[io.mbt](io.mbt) 读取样例，[main.mbt](main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、单路 VP8 轨道及尺寸。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
+[io.mbt](io.mbt) 读取清单或单文件，[main.mbt](main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、单路 VP8 轨道及尺寸。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
 
 支持毫秒时间码、已知长度 Cluster、单帧 SimpleBlock、单路 VP8 视频。首块须为零偏移关键帧，块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。暂不处理音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
 
