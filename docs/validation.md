@@ -6,17 +6,17 @@
 
 ## 一键验收
 
-需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。如果只想验证五秒样例，可直接跳到[运行样例](#运行样例)。
+需要 MoonBit（`moonc` ≥ `1.0.0-rc1`）、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。如果只想验证五秒样例，可直接跳到[运行样例](#运行样例)。
 
 ```sh
 python3 tools/verify.py
 ```
 
-[验收脚本](../tools/verify.py)将视频导出到临时目录。构建产物位于 `_build/`。完整运行应看到以下结果。
+[验收脚本](../tools/verify.py)先检查实际使用的 `moonc` 版本，再用 `moon check --target all --deny-warn` 检查所有声明的目标。Node 命令行、网页和 libopus 对照入口只在 JS 上构建，两个库和溯源示例在四个目标运行。验收将视频导出到临时目录。构建产物位于 `_build/`。完整运行应看到以下结果。
 
 | 环节 | 当前固定输入的结果 |
 | --- | --- |
-| MoonBit 格式检查、静态检查与测试 | JS 全量 54 项，Native、Wasm 和 Wasm GC 各 51 项纯库与示例测试 |
+| MoonBit 格式检查、静态检查与测试 | JS 全量 65 项，Native、Wasm 和 Wasm GC 各 62 项纯库与示例测试 |
 | Node.js 集成测试 | 11 项 CLI 测试与 2 项浏览器音频时钟测试 |
 | [无清单编号分片](usage.md#只有编号分片时) | 非零首号、缺首片、缺末片、混合命名与范围溢出。原始范围与清单一致时，两份报告和导出字节相同 |
 | [ZIP 独立读取](../tools/archive_check.py) | 五秒样例、双缺片的两种策略、音视频和透明度场景，共核对 12 段视频及 5 份报告的完整字节、目录与 CRC。重复打包结果相同 |
@@ -59,6 +59,21 @@ node tools/pages.test.cjs
 ```sh
 VERIFY_PAGES_LIVE=1 node tools/pages.test.cjs
 ```
+
+## 核心库覆盖率
+
+[Verify 工作流](../.github/workflows/verify.yml)会单独测量两个纯库，在运行摘要中列出各文件的命中点。[覆盖率脚本](../tools/core_coverage.py)为每次测试建立临时目录，只读取本次构建的插桩信息和命中记录。
+
+```sh
+python3 tools/core_coverage.py
+python3 tools/core_coverage.py --uncovered
+```
+
+使用 `moonc v1.0.0-rc3+59b6157b9` 时，两个库的 60 项测试在 JS 目标命中 1,087 / 1,115 个插桩点，约 97.5%。编译器和目标会改变插桩点。该统计只衡量代码执行情况，独立解码及内容一致性由下方实验验证。
+
+- [容器测试](../rescue/clusters_wbtest.mbt)把能独立通过结构校验的视频簇放入索引或标签中，确认它不会被导出，随后的预测帧也不能沿用旧参考。
+- [双轨测试](../rescue/audio_wbtest.mbt)覆盖重复配置、不连续音频、同轨时间回退和可变码率包中的空帧，并要求后续独立片段重新预热。[透明度测试](../rescue/alpha_wbtest.mbt)拒绝同一帧的重复附加平面。
+- [资源测试](../rescue/limits_wbtest.mbt)用 257 个槽位引用同一个 1 MiB 字节块，验证普通和带摘要的输入都会在合并前触发 256 MiB 限制。
 
 ## 运行样例
 

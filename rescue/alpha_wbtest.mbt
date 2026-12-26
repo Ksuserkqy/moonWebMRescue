@@ -91,3 +91,16 @@ test "prefix salvage never separates an alpha plane or reference from its color 
     assert_eq(plan.report.segments[0].frames, 1)
   }
 }
+
+///|
+test "duplicate alpha planes never compete for a single color frame" {
+  let block = tagged(b"\xa1", replace(key, 5, 0)[2:].to_owned())
+  let plane = tagged(b"\xa5", key[6:].to_owned())
+  let more = tagged(b"\xa6", b"\xee\x81\x01" + plane + plane)
+  let bad = tagged(b"\xa0", block + tagged(b"\x75\xa1", more))
+  let restart = finite(b"\xe7\x81\x05" + pair(key, key[6:].to_owned()))
+  let plan = recover([alpha_header() + finite(b"\xe7\x81\x00" + bad) + restart])
+  assert_true(plan.frame_at(0) is None)
+  assert_true(plan.frame_at(5).unwrap().alpha is Some(_))
+  assert_true(plan.output(0) == recover([alpha_header() + restart]).output(0))
+}

@@ -85,3 +85,14 @@ test "OpusHead version 1 family zero, signed gain and all cuts" {
   assert_eq(header.input_rate, 48000U)
   assert_eq(header.gain_q8, -2)
 }
+
+///|
+test "VBR counts empty final frames even when other frames contain data" {
+  let packet = b"\xfb\x83\x01\x02\x11\x22\x33"
+  let result = @opus.inspect_packet(packet[:]).unwrap()
+  assert_true(result.vbr)
+  assert_eq(result.frames, 3)
+  assert_eq(result.empty_frames, 1)
+  assert_eq(result.samples_48k, 2880)
+  assert_true(@opus.inspect_packet(packet[:packet.length() - 1]) is None)
+}

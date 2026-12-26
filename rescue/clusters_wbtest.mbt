@@ -433,3 +433,45 @@ test "predicted live continuations respect opaque payloads, cuts, and overflowin
   let bad = recover([bytes + huge], keep_prefix=true)
   assert_eq(bad.report.segments[0].frames, 2)
 }
+
+///|
+test "metadata ends a live cluster and clears prediction without promoting embedded video" {
+  for id in [b"\x1c\x53\xbb\x6b", b"\x12\x54\xc3\x67", b"\x11\x4d\x9b\x74"] {
+    let tag = tagged(id, cluster(4))
+    let bytes = head + live(0) + tag + predicted_cluster(8) + cluster(12)
+    for keep_prefix in [false, true] {
+      let plan = recover([bytes], keep_prefix~)
+      let segments = plan.report.segments
+      assert_true(segments.map(s => s.start_ms) == [0, 12])
+      assert_eq(segments[0].clusters[0].boundary, "metadata")
+      assert_true(plan.frame_at(4) is None && plan.frame_at(8) is None)
+      assert_true(plan.output(0) == recover([head + live(0)]).output(0))
+      assert_true(plan.output(1) == recover([head + cluster(12)]).output(0))
+    }
+  }
+}
+
+///|
+test "read version and unique track declarations guard every output" {
+  let ebml_with_version = tagged(
+    b"\x1a\x45\xdf\xa3", b"\x42\x82\x84webm\x42\xf7\x81\x01",
+  )
+  let valid = ebml_with_version + head[12:].to_owned() + cluster(0)
+  assert_true(recover([valid]).output(0) is Some(_))
+  let tracks = tagged(b"\x16\x54\xae\x6b", entry)
+  let duplicate = tagged(b"\xae", entry[2:].to_owned() + entry[15:].to_owned())
+  for
+    example in [
+      (replace(valid, ebml_with_version.length() - 1, 2), "invalid_ebml"),
+      (head + tracks + cluster(0), "duplicate_tracks"),
+      (
+        ebml + info + tagged(b"\x16\x54\xae\x6b", duplicate) + cluster(0),
+        "unsupported_tracks",
+      ),
+    ] {
+    let (bytes, error) = example
+    let plan = recover([bytes])
+    assert_eq(plan.report.error, Some(error))
+    assert_true(plan.output(0) is None)
+  }
+}

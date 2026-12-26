@@ -31,9 +31,13 @@
 
 ## 从源码运行
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 24，进入仓库根目录。默认目标为 JavaScript，运行恢复无需 FFmpeg。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 24。完整验收要求 `moonc` 版本至少为 `1.0.0-rc1`，推荐使用最新稳定通道。默认目标为 JavaScript，运行恢复无需 FFmpeg。
 
 ```sh
+git clone https://github.com/Ksuserkqy/moonWebMRescue.git
+cd moonWebMRescue
+moon version --all
+moon check --target all --deny-warn
 moon run .
 moon run . -- --trace-ms 3150
 moon run examples/trace --target wasm-gc
@@ -83,7 +87,7 @@ python3 tools/verify.py
 python3 tools/gap_matrix.py --full
 ```
 
-第一条覆盖 JS、Native、Wasm、Wasm GC，验证 CLI、独立解码和 279 组缺片组合。第二条穷举帆船样例。需另装 Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus。[验收说明](docs/validation.md)提供分步命令和浏览器复测方法。每个 PR 都会运行 [CI](.github/workflows/verify.yml)，仅主分支通过后发布演示。
+第一条覆盖 JS、Native、Wasm、Wasm GC，验证 CLI、独立解码和 279 组缺片组合。[核心库覆盖率](docs/validation.md#核心库覆盖率)在每次 CI 的运行摘要中按文件列出。第二条穷举帆船样例。需另装 Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus。[验收说明](docs/validation.md)提供分步命令和浏览器复测方法。每个 PR 都会运行 [CI](.github/workflows/verify.yml)，仅主分支通过后发布演示。
 
 ## 复用与边界
 

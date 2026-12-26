@@ -65,3 +65,24 @@ test "bound output count and repeated initialization bytes before materializatio
     head[12:].to_owned()
   limited([padded + media], "output_limit")
 }
+
+///|
+test "repeated references still charge every input slot against the byte limit" {
+  let block = Bytes::make(1024 * 1024, 0)
+  // Reuse the same one-MiB block. The 257th slot must fail before joining.
+  let slots = Array::make(257, block)
+  assert_eq(recover(slots).report.error, Some("input_too_large"))
+  let manifest : Manifest = {
+    mime: "video/webm",
+    directory: ".",
+    pattern: "N.bin",
+    sequence_base: 0,
+    expected_count: 257,
+    sha256: None,
+  }
+  let hashes = Array::make(257, "0".repeat(64))
+  let trusted = manifest.with_sha256(hashes).unwrap()
+  assert_true(
+    trusted.recover(slots, observed=Some(hashes)) is Err("input_too_large"),
+  )
+}
