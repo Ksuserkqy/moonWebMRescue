@@ -1,6 +1,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const video = $("video");
+const singleExample = $("examples").options.length === 1;
+$("offline").hidden = !singleExample || location.protocol !== "https:";
 const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 const two = value => String(value).padStart(2, "0");
 const time = ms => ms == null ? "未知" :
@@ -379,13 +381,14 @@ $("dismiss").onclick = () => $("dialog").close();
 $("guide").onclick = () => {
   const area = modal("如何复核恢复结果");
   for (const text of [
-    "默认展示第 7 号分片丢失后的帆船录屏。标题旁可切换双轨或透明示例。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
+    "默认展示第 7 号分片丢失后的帆船录屏。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
+    ...(!singleExample ? ["标题旁可切换双轨或透明示例。"] : []),
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
     "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
     "「查看报告」可输入原始毫秒数，定位不晚于该时刻的最近一帧。仅限各段首末帧之间，缺口内不推测画面。查询后，下载的报告会包含本次定位。",
     "「验证解码」使用浏览器 WebCodecs，逐段核对视频、透明度和音频的解码数量与原始时间戳。验证时不播放声音。结果仅适用于当前输入，无法证明与丢失的原片完全一致。",
-    "双轨示例含每秒一次的短脉冲，预览默认静音。每段开头两个音频包用于解码预热，声音可能与原录制有差异。透明示例用方格衬底展示透明度。",
+    "双轨录屏预览默认静音。每段开头两个音频包用于解码预热，声音可能与原录制有差异。透明录屏用方格衬底展示透明度。",
     "每段单独下载，保留原始视频簇。结构校验不能证明每一帧都能解码。请使用项目的 FFmpeg 对照命令独立复核。",
   ]) area.append(el("p", "", text));
 };
@@ -588,9 +591,9 @@ async function analyze(index, file) {
   sample = isSample;
   if (load) {
     folder = Boolean(file?.entries);
-    $("examples").hidden = !sample;
-    $("kind").hidden = sample;
-    $("kind").textContent = folder ? "分片目录" : "本地文件";
+    $("examples").hidden = singleExample || !sample;
+    $("kind").hidden = sample && !singleExample;
+    $("kind").textContent = sample ? "缺片示例" : folder ? "分片目录" : "本地文件";
     $("name").textContent = file?.name || $("examples").selectedOptions[0].dataset.title;
     $("meta").textContent = "";
   }
