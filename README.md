@@ -4,6 +4,18 @@
 
 提供纯 MoonBit 恢复库、命令行工具和可复现的 VP8 单视频轨实验。丢失的画面无法补回。
 
+## 离线体验
+
+用最新版 Chrome 打开单文件演示。可从 [GitHub Actions 最近一次成功的 main 构建](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) 下载并解压 `WebMRescue-offline`（GitHub 登录后下载），或在仓库根目录自行构建。
+
+```sh
+node tools/build-demo.mjs
+```
+
+打开 `_build/webmrescue.html`，无需启动服务器。默认缺少 7 号分片。播放两段结果，点击 8 号、0 号和「恢复全部」，预期依次保留 86、0、110 帧。点击「查看报告」检查来源，点击片段旁的下载图标保存 WebM。可在「打开录屏」中选取自己的单文件。页面使用和 CLI 相同的 MoonBit 库，不上传视频。详见[工作台说明](web/PRODUCT.md)。
+
+![帆船实录移除 7 号分片后保留两段共 98 帧的离线预览](docs/preview.png)
+
 ## 运行样例
 
 安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 24，在仓库根目录执行。默认目标为 JavaScript。以下命令仅分析样例和运行测试。
@@ -65,7 +77,7 @@ node --test tools/cli.test.mjs
 python3 tools/verify.py
 ```
 
-需要 MoonBit、Node.js 24、Python 3、C 编译器、FFmpeg（含 libvpx）和 ffprobe。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、20 帧基准对照及 54 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。
+需要 MoonBit、Node.js 24、Python 3、C 编译器、FFmpeg（含 libvpx）和 ffprobe。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、20 帧基准对照及 54 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入的报告与文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
 
 ## 导出并复核
 

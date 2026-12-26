@@ -32,6 +32,7 @@ def main():
     run("moon", "run", ".")
     run("moon", "build", "--target", "js", "--release")
     run("node", "--test", "tools/cli.test.mjs")
+    run("node", "tools/build-demo.mjs")
     with tempfile.TemporaryDirectory() as tmp:
         result = run("node", CLI, "--json", "--export", "--out-dir", tmp,
                      stdout=subprocess.PIPE)

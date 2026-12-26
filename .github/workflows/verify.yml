@@ -34,3 +34,14 @@ jobs:
           # Ignore only differences in the compiler's generated banner.
           git diff --exit-code -I'^// Generated ' -- '*.mbti'
           test -z "$(git ls-files --others --exclude-standard -- '*.mbti')"
+      - name: Test the offline demo in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.62.1
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node tools/offline.test.cjs
+      - name: Package the offline demo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: WebMRescue-offline
+          path: _build/webmrescue.html
+          if-no-files-found: error
+          retention-days: 30
