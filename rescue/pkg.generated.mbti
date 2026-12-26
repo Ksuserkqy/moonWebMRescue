@@ -1,0 +1,79 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Ksuserkqy/webmrescue/rescue"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn recover(Array[Bytes], base? : Int32) -> Recovery
+
+// Errors
+
+// Types and methods
+#derive(Eq, @json.ToJson)
+pub struct Cluster {
+  source : Source
+  start_ms : Int32
+  last_ms : Int32
+  frames : Int32
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Discard {
+  source : Source
+  reason : String
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Gap {
+  start_ms : Int32?
+  resume_ms : Int32?
+  missing : Array[Int32]
+  discarded : Array[Discard]
+}
+
+pub struct Recovery {
+  report : Report
+  // private fields
+}
+pub fn Recovery::output(Self, Int32) -> Bytes?
+
+#derive(Eq, @json.ToJson)
+pub struct Report {
+  error : String?
+  video : Video?
+  header : Source?
+  missing : Array[Int32]
+  segments : Array[Segment]
+  gaps : Array[Gap]
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Segment {
+  source : Source
+  start_ms : Int32
+  last_ms : Int32
+  frames : Int32
+  clusters : Array[Cluster]
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Source {
+  first_chunk : Int32
+  first_offset : Int32
+  last_chunk : Int32
+  end_offset : Int32
+  bytes : Int32
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Video {
+  track : Int32
+  width : Int32
+  height : Int32
+}
+
+// Type aliases
+
+// Traits

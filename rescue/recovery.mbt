@@ -1,0 +1,330 @@
+///|
+/// Half-open byte range. Both offsets are local to their respective chunks.
+#derive(Eq, ToJson)
+pub struct Source {
+  first_chunk : Int32
+  first_offset : Int32
+  last_chunk : Int32
+  end_offset : Int32
+  bytes : Int32
+}
+
+///|
+/// A complete, independently decodable *candidate*. last_ms is the final
+/// packet timestamp, never the duration or the exclusive end of playback.
+#derive(Eq, ToJson)
+pub struct Cluster {
+  source : Source
+  start_ms : Int32
+  last_ms : Int32
+  frames : Int32
+}
+
+///|
+/// Consecutive accepted Clusters in a single uninterrupted input range.
+#derive(Eq, ToJson)
+pub struct Segment {
+  source : Source
+  start_ms : Int32
+  last_ms : Int32
+  frames : Int32
+  clusters : Array[Cluster]
+}
+
+///|
+/// Observed, discarded bytes. A missing file has no observed byte range.
+#derive(Eq, ToJson)
+pub struct Discard {
+  source : Source
+  reason : String
+}
+
+///|
+/// Bounds are absent when the recording supplies no timestamp evidence.
+#derive(Eq, ToJson)
+pub struct Gap {
+  start_ms : Int32?
+  resume_ms : Int32?
+  missing : Array[Int32]
+  discarded : Array[Discard]
+}
+
+///|
+/// Structural evidence only. No media decoder is used in this library.
+#derive(Eq, ToJson)
+pub struct Report {
+  error : String?
+  video : Video?
+  header : Source?
+  missing : Array[Int32]
+  segments : Array[Segment]
+  gaps : Array[Gap]
+}
+
+///|
+/// The validated byte views are kept separate from editable report arrays.
+pub struct Recovery {
+  report : Report
+  priv init : Bytes
+  priv media : Array[BytesView]
+}
+
+///|
+/// Materialize a zero-based output on request. Never writes to the filesystem.
+pub fn Recovery::output(self : Recovery, index : Int32) -> Bytes? {
+  guard self.media.get(index) is Some(data) else { return None }
+  let out = @buffer.Buffer(capacity=self.init.length() + data.length())
+  out.write_bytesview(self.init[:])
+  out.write_bytesview(data)
+  Some(out.to_bytes())
+}
+
+///|
+priv struct Run {
+  data : Bytes
+  first : Int32
+  ends : Array[Int32]
+}
+
+///|
+fn Run::locate(self : Run, offset : Int32) -> (Int32, Int32) {
+  let i = match self.ends.binary_search(offset) {
+    Ok(j) => j + 1
+    Err(j) => j
+  }
+  (self.first + i, if i == 0 { offset } else { offset - self.ends[i - 1] })
+}
+
+///|
+fn Run::source(self : Run, start : Int32, end : Int32) -> Source {
+  let (first_chunk, first_offset) = self.locate(start)
+  let (last_chunk, last_offset) = self.locate(end - 1)
+  {
+    first_chunk,
+    first_offset,
+    last_chunk,
+    end_offset: last_offset + 1,
+    bytes: end - start,
+  }
+}
+
+///|
+fn join_run(chunks : Array[Bytes], first : Int32, base : Int32) -> Run {
+  let ends = []
+  let mut total = 0
+  for i in first..<chunks.length() {
+    if chunks[i].is_empty() {
+      break
+    }
+    total += chunks[i].length()
+    ends.push(total)
+  }
+  let data = if ends.length() == 1 {
+    chunks[first]
+  } else {
+    let buf = @buffer.Buffer(capacity=total)
+    for i in first..<(first + ends.length()) {
+      buf.write_bytesview(chunks[i][:])
+    }
+    buf.to_bytes()
+  }
+  { data, first: base + first, ends, }
+}
+
+///|
+priv struct Scan {
+  segments : Array[Segment]
+  media : Array[BytesView]
+  gaps : Array[Gap]
+  mut missing : Array[Int32]
+  mut discarded : Array[Discard]
+  mut start_ms : Int32?
+  mut previous : Int32
+}
+
+///|
+fn Scan::finish_gap(self : Scan, resume_ms : Int32?) -> Unit {
+  guard !self.missing.is_empty() || !self.discarded.is_empty() else { return }
+  let start_ms = match (self.start_ms, resume_ms) {
+    (Some(t), Some(next)) if t >= next => None
+    _ => self.start_ms
+  }
+  self.gaps.push({
+    start_ms,
+    resume_ms,
+    missing: self.missing,
+    discarded: self.discarded,
+  })
+  self.start_ms = None
+  self.missing = []
+  self.discarded = []
+}
+
+///|
+fn Scan::scan(self : Scan, run : Run, offset : Int32, video : Video) -> Unit {
+  let b = run.data
+  let mut pos = offset
+  let mut anchored = offset != 0
+  let mut clusters : Array[Cluster] = []
+  let mut begin = offset
+  let mut frames = 0
+  fn finish(end : Int32) -> Unit {
+    let first = clusters[0]
+    self.segments.push({
+      source: run.source(begin, end),
+      start_ms: first.start_ms,
+      last_ms: self.previous,
+      frames,
+      clusters,
+    })
+    self.media.push(b[begin:end])
+    clusters = []
+    frames = 0
+  }
+  fn discard(to : Int32, rejection : Rejection) -> Unit {
+    if !clusters.is_empty() {
+      finish(pos)
+    }
+    if self.discarded.is_empty() &&
+      self.missing.is_empty() &&
+      anchored &&
+      rejection.ms is Some(ms) &&
+      ms > self.previous {
+      self.start_ms = Some(ms)
+    }
+    self.discarded.push({
+      source: run.source(pos, to),
+      reason: rejection.reason,
+    })
+    pos = to
+  }
+  while pos < b.length() {
+    if !b[pos:].has_prefix(b"\x1f\x43\xb6\x75") {
+      // Metadata is not media. Skip the entire element, including marker-like
+      // data inside it, when a previous element established this boundary.
+      if anchored &&
+        element(b, pos, b.length()) is Some(e) &&
+        e.id is (0x1c53bb6b | 0x1254c367 | 0xec | 0x114d9b74) {
+        if !clusters.is_empty() {
+          finish(pos)
+        }
+        pos = e.end
+        continue
+      }
+      let to = match b[pos:].find(b"\x1f\x43\xb6\x75") {
+        None => b.length()
+        Some(delta) => pos + delta
+      }
+      discard(to, { reason: "unframed_bytes", ms: None, })
+      anchored = false
+      continue
+    }
+    let (next, result) = candidate(b, pos, video, self.previous, anchored)
+    match result {
+      Ok(g) => {
+        self.finish_gap(Some(g.ms))
+        if clusters.is_empty() {
+          begin = g.start
+        }
+        clusters.push({
+          source: run.source(g.start, g.end),
+          start_ms: g.ms,
+          last_ms: g.last_ms,
+          frames: g.frames,
+        })
+        frames += g.frames
+        self.previous = g.last_ms
+        pos = g.end
+        anchored = true
+      }
+      Err(rejection) => {
+        let bounded = next > pos + 1
+        discard(next, rejection)
+        anchored = anchored && bounded
+      }
+    }
+  }
+  if !clusters.is_empty() {
+    finish(pos)
+  }
+}
+
+///|
+/// Inspect ordered chunks; use empty bytes for each missing or empty file.
+/// The first slot must contain the start of the EBML header. base is the
+/// original sequence number of that slot. Limits apply to the entire capture.
+pub fn recover(chunks : Array[Bytes], base~ : Int32 = 0) -> Recovery {
+  let missing = []
+  fn fail(reason : String) -> Recovery {
+    {
+      init: b"",
+      media: [],
+      report: {
+        error: Some(reason),
+        video: None,
+        header: None,
+        missing,
+        segments: [],
+        gaps: [],
+      },
+    }
+  }
+  guard base >= 0 &&
+    chunks.length() <= 65536 &&
+    base <= 0x7fffffff - chunks.length() else {
+    return fail("invalid_range")
+  }
+  let mut available = 0
+  for i, chunk in chunks {
+    if chunk.is_empty() {
+      missing.push(base + i)
+    }
+    guard chunk.length() <= 268435456 - available else {
+      return fail("input_too_large")
+    }
+    available += chunk.length()
+  }
+  guard !chunks.is_empty() && !chunks[0].is_empty() else {
+    return fail("missing_header")
+  }
+  let first = join_run(chunks, 0, base)
+  let header = match parse_header(first.data, available) {
+    Ok(value) => value
+    Err(reason) => return fail(reason)
+  }
+  let scan : Scan = {
+    segments: [],
+    media: [],
+    gaps: [],
+    missing: [],
+    discarded: [],
+    start_ms: None,
+    previous: -1,
+  }
+  scan.scan(first, header.end, header.video)
+  let mut index = first.ends.length()
+  while index < chunks.length() {
+    if chunks[index].is_empty() {
+      scan.missing.push(base + index)
+      index += 1
+    } else {
+      let run = join_run(chunks, index, base)
+      scan.scan(run, 0, header.video)
+      index += run.ends.length()
+    }
+  }
+  scan.finish_gap(None)
+  let error = if scan.segments.is_empty() { Some("no_keyframe") } else { None }
+  {
+    init: header.init,
+    media: scan.media,
+    report: {
+      error,
+      video: Some(header.video),
+      header: Some(first.source(0, header.end)),
+      missing,
+      segments: scan.segments,
+      gaps: scan.gaps,
+    },
+  }
+}

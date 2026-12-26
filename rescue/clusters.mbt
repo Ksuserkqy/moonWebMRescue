@@ -1,0 +1,120 @@
+///|
+priv struct Group {
+  start : Int32
+  end : Int32
+  ms : Int32
+  last_ms : Int32
+  frames : Int32
+}
+
+///|
+priv struct Rejection {
+  reason : String
+  ms : Int32?
+}
+
+///|
+/// Read the uncompressed frame tag, not the compressed bitstream. The first
+/// partition must fit after the 3-byte tag (+ 7 bytes on a keyframe).
+fn vp8(b : Bytes, p : Int32, end : Int32, key : Bool, video : Video) -> Bool {
+  let header = if key { 10 } else { 3 }
+  guard end - p > header else { return false }
+  let tag = b[p].to_int() | (b[p + 1].to_int() << 8) | (b[p + 2].to_int() << 16)
+  let partition = tag >> 5
+  guard ((tag & 1) == 0) == key &&
+    (tag & 8) == 0 &&
+    partition > 0 &&
+    partition < end - p - header else {
+    return false
+  }
+  guard key else { return true }
+  b[p + 3:p + 6].equal_to_bytes(b"\x9d\x01\x2a") &&
+  (b[p + 6].to_int() | ((b[p + 7].to_int() & 63) << 8)) == video.width &&
+  (b[p + 8].to_int() | ((b[p + 9].to_int() & 63) << 8)) == video.height
+}
+
+///|
+fn cluster_time(b : Bytes, payload : Int32, end : Int32) -> (Int32, Int32)? {
+  guard element(b, payload, end) is Some(time) &&
+    time.id == 0xe7 &&
+    time.uint(b) is Some(ms) else {
+    return None
+  }
+  Some((ms, time.end))
+}
+
+///|
+fn parse_group(
+  b : Bytes,
+  start : Int32,
+  payload : Int32,
+  end : Int32,
+  video : Video,
+  previous : Int32,
+) -> Result[Group, Rejection] {
+  guard cluster_time(b, payload, end) is Some((ms, first)) else {
+    return Err({ reason: "invalid_timecode", ms: None, })
+  }
+  fn reject(reason : String) -> Result[Group, Rejection] {
+    Err({ reason, ms: Some(ms), })
+  }
+  let mut p = first
+  let mut frames = 0
+  let mut last_ms = previous
+  while p < end {
+    guard element(b, p, end) is Some(block) && block.id == 0xa3 else {
+      return reject("invalid_block")
+    }
+    let a = block.payload
+    guard block.end - a >= 4 && b[a].to_int() == 128 + video.track else {
+      return reject("invalid_track")
+    }
+    let offset = b[a + 1].to_int() * 256 + b[a + 2].to_int()
+    let flags = b[a + 3].to_int()
+    let key = (flags & 128) != 0
+    guard (flags & 0x76) == 0 else { return reject("unsupported_flags") }
+    guard frames != 0 || (offset == 0 && key) else {
+      return reject("no_keyframe")
+    }
+    // Profile: nonnegative signed offsets, strictly increasing presentation time.
+    guard offset < 32768 && offset <= 0x7fffffff - ms && ms + offset > last_ms else {
+      return reject("invalid_timestamp")
+    }
+    guard vp8(b, a + 4, block.end, key, video) else {
+      return reject("invalid_vp8")
+    }
+    frames += 1
+    last_ms = ms + offset
+    p = block.end
+  }
+  guard frames > 0 else { return reject("empty_cluster") }
+  Ok({ start, end, ms, last_ms, frames, })
+}
+
+///|
+/// At a known boundary, even a rejected finite Cluster owns its entire
+/// payload. After a gap, an unconfirmed marker cannot hide the next candidate.
+fn candidate(
+  b : Bytes,
+  pos : Int32,
+  video : Video,
+  previous : Int32,
+  anchored : Bool,
+) -> (Int32, Result[Group, Rejection]) {
+  guard read_size(b, pos + 4, b.length()) is Some(size) && size.value is Some(_) else {
+    return (pos + 1, Err({ reason: "invalid_size", ms: None, }))
+  }
+  guard size.end(b.length()) is Some(end) else {
+    let ms = cluster_time(b, size.payload, b.length()).map(t => t.0)
+    return (
+      if anchored {
+        b.length()
+      } else {
+        pos + 1
+      },
+      Err({ reason: "truncated_cluster", ms, }),
+    )
+  }
+  let result = parse_group(b, pos, size.payload, end, video, previous)
+  (if anchored || result is Ok(_) { end } else { pos + 1 }, result)
+}
