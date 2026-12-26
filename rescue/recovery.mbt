@@ -10,7 +10,8 @@ pub struct Source {
 }
 
 ///|
-/// A complete, independently decodable *candidate*. last_ms is the final
+/// A candidate beginning with a keyframe. A "prefix" ends at a complete
+/// block inside an interrupted live Cluster. last_ms is the final
 /// packet timestamp, never the duration or the exclusive end of playback.
 #derive(Eq, ToJson)
 pub struct Cluster {
@@ -55,6 +56,7 @@ pub struct Gap {
 /// Structural evidence only. No media decoder is used in this library.
 #derive(Eq, ToJson)
 pub struct Report {
+  keep_prefix : Bool
   error : String?
   video : Video?
   header : Source?
@@ -135,6 +137,7 @@ fn join_run(chunks : Array[Bytes], first : Int32, base : Int32) -> Run {
 
 ///|
 priv struct Scan {
+  keep_prefix : Bool
   segments : Array[Segment]
   media : Array[BytesView]
   gaps : Array[Gap]
@@ -234,6 +237,7 @@ fn Scan::scan(
       self.previous,
       anchored,
       at_eof,
+      self.keep_prefix,
     )
     match result {
       Ok(g) => {
@@ -252,6 +256,9 @@ fn Scan::scan(
         frames += g.frames
         self.previous = g.last_ms
         pos = g.end
+        if pos < next {
+          discard(next, { reason: "incomplete_tail", ms: None, })
+        }
         anchored = true
       }
       Err(rejection) => {
@@ -270,13 +277,20 @@ fn Scan::scan(
 /// Inspect ordered chunks; use empty bytes for each missing or empty file.
 /// The first slot must contain the start of the EBML header. base is the
 /// original sequence number of that slot. Limits apply to the entire capture.
-pub fn recover(chunks : Array[Bytes], base~ : Int32 = 0) -> Recovery {
+/// keep_prefix also retains complete blocks before a cut in an anchored,
+/// unknown-sized Cluster. Recovered prefixes are explicit in Cluster.boundary.
+pub fn recover(
+  chunks : Array[Bytes],
+  base~ : Int32 = 0,
+  keep_prefix~ : Bool = false,
+) -> Recovery {
   let missing = []
   fn fail(reason : String) -> Recovery {
     {
       init: b"",
       media: [],
       report: {
+        keep_prefix,
         error: Some(reason),
         video: None,
         header: None,
@@ -310,6 +324,7 @@ pub fn recover(chunks : Array[Bytes], base~ : Int32 = 0) -> Recovery {
     Err(reason) => return fail(reason)
   }
   let scan : Scan = {
+    keep_prefix,
     segments: [],
     media: [],
     gaps: [],
@@ -336,6 +351,7 @@ pub fn recover(chunks : Array[Bytes], base~ : Int32 = 0) -> Recovery {
     init: header.init,
     media: scan.media,
     report: {
+      keep_prefix,
       error,
       video: Some(header.video),
       header: Some(first.source(0, header.end)),

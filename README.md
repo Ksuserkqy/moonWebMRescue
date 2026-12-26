@@ -61,6 +61,19 @@ moon run . -- --manifest private/capture.json
 moon run . -- --manifest private/capture.json --export --out-dir private/result
 ```
 
+### 可选保留断点前的完整块
+
+默认只接受能确定结束位置的完整视频簇。对 Chrome 流式录制，加入 `--keep-prefix` 可在缺片或文件截断处多保留一些帧。
+
+```sh
+moon run . -- --manifest private/capture.json --keep-prefix --json
+python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps --keep-prefix
+```
+
+仅处理起点有连续边界证据、未声明长度且从关键帧开始的簇。逐块复核至最后一个完整块，把整段原始字节原样保留。透明帧必须保留完整 BlockGroup。缺片之后重新搜索到的第一个孤立标记不能直接启用此策略。有限长度簇、无效时间、非法保留长度或已经损坏的完整块仍会被拒绝。报告中 `keep_prefix` 表示选择的策略，`boundary: "prefix"` 标出实际保留的前缀，残留字节记为 `incomplete_tail`。若断点恰在块之间，就没有残留字节。
+
+### 清单与报告
+
 清单示例见 [capture.json](fixtures/capture.json)。`directory` 指向清单所在目录下的一级子目录，也可填 `.`。`pattern` 中连续的 1–10 个 N 表示最小补零位数，例如 `cam-NNN.part`。`sequence_base` 是第一个编号，`expected_count` 是包括缺片的总槽位数。清单为 UTF-8 JSON，最大 64 KiB，`mime` 填 `video/webm` 或 `video/webm;codecs=vp8`。空文件视为缺片，路径越界、符号链接、非法清单或读失败会中止。
 
 `--json` 将一份 JSON 报告写入标准输出。顶层含 `schema_version`、`validation`（`structure_only`）、`error`、`exported`（成功写出的文件数）和 `report`（未能读取输入时为 null）。`report.segments` 逐簇列出字节来源，`report.gaps` 列出缺片与丢弃原因，未知时间字段省略。报告不含文件路径或视频载荷。退出码 0 表示至少一段通过结构检查且请求的导出完成，2 表示参数或读取错误，3 表示无有效片段，4 表示写入失败。
@@ -94,7 +107,7 @@ python3 tools/compare.py
 
 ## 与直接拼接的对照
 
-在 52 个单缺片场景中，WebMRescue 按完整簇保留 3,082 个与原片匹配的视频包，未发现多余或不匹配的包。FFmpeg 9.0.2 直接拼接封装保留了 3,477 个匹配包，另有 105 个无法匹配。差额中的 395 个匹配包在完整簇范围外。结果限于这些合成录制，详见[方法与取舍](docs/measurements.md)。
+在 52 个单缺片场景中，WebMRescue 按完整簇保留 3,082 个与原片匹配的视频包，未发现多余或不匹配的包。开启 `--keep-prefix` 后，47 个场景多恢复了共 331 个匹配包，合计 3,413 个，仍无不匹配项。FFmpeg 9.0.2 直接拼接封装保留了 3,477 个匹配包，另有 105 个无法匹配。差额中的 395 个匹配包在完整簇范围外。结果限于这些合成录制，详见[方法与取舍](docs/measurements.md)。
 
 ```sh
 moon build --target js --release
@@ -106,7 +119,7 @@ python3 tools/evaluate.py
 在同一模块的 `moon.pkg` 中导入 `"Ksuserkqy/webmrescue/rescue"`。把每个序号放在一个槽位，缺片用空字节占位。分析不会写文件。
 
 ```mbt
-let plan = @rescue.recover(chunks, base=0)
+let plan = @rescue.recover(chunks, base=0, keep_prefix=false)
 let report = plan.report
 let first : Bytes? = plan.output(0)
 ```
@@ -123,7 +136,7 @@ let first : Bytes? = plan.output(0)
 
 [io.mbt](io.mbt) 读取清单或单文件，[main.mbt](main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、单路 VP8 轨道及尺寸。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
 
-支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock 或上述透明 BlockGroup、单路 VP8 视频。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`；文件末尾无法证明原录制是否还有更多内容。首块须为零偏移关键帧，块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。暂不处理音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
+支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock 或上述透明 BlockGroup、单路 VP8 视频。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。默认在缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`；文件末尾无法证明原录制是否还有更多内容。首块须为零偏移关键帧，块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。暂不处理音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
 
 实现参考 [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html)（EBML）、[RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html)（Matroska）、[RFC 6386](https://www.rfc-editor.org/rfc/rfc6386.html)（VP8）、[W3C 录制规范](https://www.w3.org/TR/mediastream-recording/)和 [WebM 容器指南](https://www.webmproject.org/docs/container/)。
 

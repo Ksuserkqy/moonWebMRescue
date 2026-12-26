@@ -218,3 +218,88 @@ test "a nested marker in an opaque VP8 payload is not a live boundary" {
   assert_true(r.segments[0].clusters.map(c => c.start_ms) == [0, 5])
   assert_true(r.gaps.is_empty())
 }
+
+///|
+test "opt-in prefixes end at a verified block and round-trip without discarded bytes" {
+  let first = head + marker + b"\xff\xe7\x81\x00" + key
+  let expected = recover([first]).output(0)
+  for i in 0..<delta.length() {
+    let left = first + delta[:i].to_owned()
+    let chunks = [left, b"", live(6)]
+    assert_eq(recover(chunks).report.segments[0].start_ms, 6)
+    let plan = recover(chunks, keep_prefix=true)
+    let r = plan.report
+    assert_true(r.keep_prefix)
+    assert_true(r.segments.map(s => s.frames) == [1, 2])
+    assert_eq(r.segments[0].clusters[0].boundary, "prefix")
+    assert_eq(r.segments[0].source.end_offset, first.length())
+    assert_true(r.gaps[0].missing == [1])
+    assert_true(r.gaps[0].start_ms is None)
+    assert_eq(r.gaps[0].resume_ms, Some(6))
+    assert_true(plan.output(0) == expected)
+    if i > 0 {
+      let tail = r.gaps[0].discarded[0]
+      assert_eq(tail.reason, "incomplete_tail")
+      assert_eq(tail.source.bytes, i)
+      let eof = recover([left], keep_prefix=true)
+      assert_true(eof.output(0) == expected)
+      assert_eq(eof.report.segments[0].clusters[0].boundary, "prefix")
+      assert_eq(recover([eof.output(0).unwrap()]).report.segments[0].frames, 1)
+    } else {
+      assert_true(r.gaps[0].discarded.is_empty())
+    }
+  }
+  for
+    tail in [
+      b"\xa3\x40",
+      b"\x1f",
+      b"\x1f\x43",
+      b"\x1f\x43\xb6",
+      b"\xa3\xfe" + cluster(4),
+    ] {
+    let p = recover([first + tail], keep_prefix=true)
+    assert_true(p.output(0) == expected)
+    assert_true(p.output(1) is None)
+  }
+}
+
+///|
+test "prefix policy never rescues finite, unanchored, or malformed input" {
+  let first = head + marker + b"\xff\xe7\x81\x00"
+  for i in 0..<key.length() {
+    assert_true(
+      recover([first + key[:i].to_owned(), b""], keep_prefix=true).output(0)
+      is None,
+    )
+  }
+  let c = cluster(0)
+  for i in 0..<c.length() {
+    assert_true(
+      recover([head + c[:i].to_owned(), b""], keep_prefix=true).output(0)
+      is None,
+    )
+  }
+  for
+    tail in [
+      b"\xa3\x00",
+      b"\xa3\x01\xff",
+      b"\xa3\xff",
+      b"\xa3\x01\xff\xff\xff\xff\xff\xff\xfe",
+      b"\x00",
+      b"\xec\x81\x00",
+      replace(delta, 2, 0x82),
+      replace(delta, 4, 0),
+      replace(delta, 5, 2),
+    ] {
+    assert_true(
+      recover([first + key + tail, b""], keep_prefix=true).output(0) is None,
+    )
+  }
+  assert_true(recover([first + delta, b""], keep_prefix=true).output(0) is None)
+  assert_true(
+    recover([head + b"\x00" + live(2), b""], keep_prefix=true).output(0) is None,
+  )
+  let p = recover([head + cluster(0), b"", live(4) + b"\xa3"], keep_prefix=true)
+  assert_eq(p.report.segments.length(), 1)
+  assert_eq(p.report.segments[0].last_ms, 1)
+}

@@ -115,6 +115,33 @@ fn parse_group(
 }
 
 ///|
+/// Only a torn sibling ID, a partial block header, or a declared block body
+/// that crosses the run boundary can justify ending a live Cluster early.
+/// A reserved VINT, oversized block, or arbitrary garbage is not a cut.
+fn torn_child(b : Bytes, p : Int32) -> Bool {
+  if b.length() - p < 4 && cluster_id[:].has_prefix(b[p:]) {
+    return true
+  }
+  guard b[p] == 0xa3 || b[p] == 0xa0 else { return false }
+  if b.length() - p == 1 {
+    return true
+  }
+  guard b[p + 1] != 0 else { return false }
+  match read_size(b, p + 1, b.length()) {
+    None => {
+      // A partial VINT can already imply a size beyond the input limit.
+      // Zero extension gives its lower bound without reading past the cut.
+      let encoded = b[p + 1:].to_owned() + Bytes::make(7, 0)
+      read_size(encoded, 0, encoded.length()) is Some(s) &&
+      s.value is Some(n) &&
+      n <= 268435456L
+    }
+    Some(s) =>
+      s.value is Some(n) && n <= 268435456L && s.end(b.length()) is None
+  }
+}
+
+///|
 /// Walk child sizes for live WebM. Looking for the next four magic bytes
 /// directly would split a perfectly good compressed frame. A gap does not
 /// prove a Cluster ends, even when it falls exactly between two blocks.
@@ -122,6 +149,7 @@ fn live_end(
   b : Bytes,
   payload : Int32,
   at_eof : Bool,
+  keep_prefix : Bool,
 ) -> Result[(Int32, String), String] {
   let mut p = payload
   while p < b.length() {
@@ -129,6 +157,9 @@ fn live_end(
       return Ok((p, "next_cluster"))
     }
     guard element(b, p, b.length()) is Some(e) else {
+      if keep_prefix && torn_child(b, p) {
+        return Ok((p, "prefix"))
+      }
       return Err("truncated_live_cluster")
     }
     match e.id {
@@ -138,6 +169,8 @@ fn live_end(
   }
   if at_eof {
     Ok((p, "eof"))
+  } else if keep_prefix {
+    Ok((p, "prefix"))
   } else {
     Err("unconfirmed_end")
   }
@@ -153,12 +186,13 @@ fn candidate(
   previous : Int32,
   anchored : Bool,
   at_eof : Bool,
+  keep_prefix : Bool,
 ) -> (Int32, Result[Group, Rejection]) {
   guard read_size(b, pos + 4, b.length()) is Some(size) else {
     return (pos + 1, Err({ reason: "invalid_size", ms: None, }))
   }
   let bounds = match size.value {
-    None => live_end(b, size.payload, at_eof)
+    None => live_end(b, size.payload, at_eof, anchored && keep_prefix)
     Some(_) =>
       match size.end(b.length()) {
         Some(end) => Ok((end, "size"))
@@ -173,5 +207,12 @@ fn candidate(
     }
   }
   let result = parse_group(b, pos, size.payload, end, video, previous, boundary)
-  (if anchored || result is Ok(_) { end } else { pos + 1 }, result)
+  let next = if boundary == "prefix" {
+    b.length()
+  } else if anchored || result is Ok(_) {
+    end
+  } else {
+    pos + 1
+  }
+  (next, result)
 }

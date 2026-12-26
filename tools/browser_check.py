@@ -26,6 +26,37 @@ def alpha_hashes(path):
             if line and not line.startswith("#")]
 
 
+def block_ends(data, start, end, probe):
+    """Check the fixed Chrome layout against each ffprobe packet position.
+    For an alpha packet the boundary must include the *entire* outer BlockGroup.
+    This oracle is deliberately profile-specific and never used by the CLI.
+    """
+    def bounds(pos):
+        first = data[pos + 1]
+        width = 9 - first.bit_length()
+        assert 1 <= width <= 8
+        body = pos + 1 + width
+        size = int.from_bytes(data[pos + 1:body], "big") & ((1 << (7 * width)) - 1)
+        assert body + size <= end
+        return body, body + size
+
+    assert data[start + 4:start + 13] == bytes.fromhex("01ffffffffffffffe7")
+    _, pos = bounds(start + 12)
+    ends = []
+    for packet in probe:
+        assert data[pos] in (0xA0, 0xA3)
+        payload, nxt = bounds(pos)
+        if data[pos] == 0xA0:
+            assert data[payload] == 0xA1
+            payload, color_end = bounds(payload)
+            assert color_end < nxt
+        assert int(packet["pos"]) == payload
+        ends.append(nxt)
+        pos = nxt
+    assert pos == end
+    return ends
+
+
 def reference(folder, source):
     """Locate Cluster boundaries near independently demuxed keyframe positions."""
     chunks = sorted((folder / "chunks").glob("*.bin"))
@@ -53,6 +84,8 @@ def reference(folder, source):
     original = packets(source)
     groups = [(starts[i], starts[i+1], original[keys[i]:keys[i+1]])
               for i in range(len(keys) - 1)]
+    ends = {start: block_ends(data, start, end, probe[keys[i]:keys[i+1]])
+            for i, (start, end, _) in enumerate(groups)}
     has_alpha = any(any(side.get("side_data_type") == "Matroska BlockAdditional"
                         for side in packet.get("side_data_list", [])) for packet in probe)
     planes = {}
@@ -61,11 +94,11 @@ def reference(folder, source):
         assert len(decoded) == len(original) and len(set(decoded)) > 1
         planes = dict(zip(original, decoded))
     print(f"control: {len(probe)} packets, {len(planes)} dynamic alpha hashes")
-    return chunks, offsets, data, groups, planes
+    return chunks, offsets, data, groups, planes, ends
 
 
-def check_case(folder, work, control, missing):
-    chunks, offsets, data, groups, planes = control
+def check_case(folder, work, control, missing, keep_prefix=False):
+    chunks, offsets, data, groups, planes, ends = control
     work.mkdir()
     shutil.copyfile(folder / "capture.json", work / "capture.json")
     (work / "chunks").mkdir()
@@ -75,16 +108,24 @@ def check_case(folder, work, control, missing):
     # A live Cluster needs a following sibling marker, or the original EOF.
     # Even a partial header loss must prevent recovery.
     expected = []
+    prefix = None
     for start, end, frames in groups:
         if missing is None or (offsets[missing] >= groups[0][0] and
                 (end + len(MARKER) <= offsets[missing] or start >= offsets[missing + 1])):
             expected.append((start, end, frames))
+        elif keep_prefix and start < offsets[missing] < end + len(MARKER):
+            # The gap may cut a frame, its size field, or even the next marker.
+            present = [p for p in ends[start] if p <= offsets[missing]]
+            if present:
+                prefix = (start, present[-1])
+                expected.append((*prefix, frames[:len(present)]))
     result = subprocess.run([
         "node", str(CLI), "--manifest", "capture.json", "--json",
-        "--export", "--out-dir", "export",
+        "--export", "--out-dir", "export", *(["--keep-prefix"] if keep_prefix else []),
     ], cwd=work, text=True, capture_output=True, check=False)
     assert result.returncode == (0 if expected else 3), (missing, result.stdout, result.stderr)
     report = json.loads(result.stdout)["report"]
+    assert report["keep_prefix"] is keep_prefix
     assert report["missing"] == ([] if missing is None else [missing])
     recovered = []
     spans = []
@@ -107,6 +148,7 @@ def check_case(folder, work, control, missing):
             end = offsets[span["last_chunk"]] + span["end_offset"]
             assert end - start == span["bytes"]
             assert not spans or spans[-1][1] <= start
+            assert (cluster["boundary"] == "prefix") == ((start, end) == prefix)
             spans.append((start, end))
             raw.extend(data[start:end])
         assert path.read_bytes().endswith(raw), "Cluster bytes changed"
@@ -122,6 +164,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, nargs="?", default=ROOT / "fixtures/chrome/opaque")
     parser.add_argument("--all-gaps", action="store_true")
+    parser.add_argument("--keep-prefix", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -129,7 +172,7 @@ def main():
         n = len(control[0])
         gaps = range(n) if args.all_gaps else [min(7, n - 1)]
         for gap in [None, *gaps]:
-            check_case(args.folder, root / str(gap), control, gap)
+            check_case(args.folder, root / str(gap), control, gap, args.keep_prefix)
 
 
 if __name__ == "__main__":

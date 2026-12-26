@@ -8,7 +8,7 @@ import {
 // Values
 pub fn parse_manifest(String) -> Result[Manifest, String]
 
-pub fn recover(Array[Bytes], base? : Int32) -> Recovery
+pub fn recover(Array[Bytes], base? : Int32, keep_prefix? : Bool) -> Recovery
 
 // Errors
 
@@ -55,6 +55,7 @@ pub fn Recovery::output(Self, Int32) -> Bytes?
 
 #derive(Eq, @json.ToJson)
 pub struct Report {
+  keep_prefix : Bool
   error : String?
   video : Video?
   header : Source?

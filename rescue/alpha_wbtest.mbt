@@ -69,3 +69,23 @@ test "BlockAdditional cannot overrun its parent or claim another ID" {
   let r = recover([alpha_header() + marker + b"\xff\xe7\x81\x00" + nested]).report
   assert_eq(r.segments[0].frames, 1)
 }
+
+///|
+test "prefix salvage never separates an alpha plane or reference from its color block" {
+  let a = alpha_header() + marker + b"\xff\xe7\x81\x00"
+  let first = pair(key, key[6:].to_owned())
+  let next = pair(delta, delta[6:].to_owned(), reference=b"\xfb\x81\x00")
+  for i in 0..<first.length() {
+    assert_true(
+      recover([a + first[:i].to_owned(), b""], keep_prefix=true).output(0)
+      is None,
+    )
+  }
+  let expected = recover([a + first]).output(0)
+  for i in 0..<next.length() {
+    let plan = recover([a + first + next[:i].to_owned(), b""], keep_prefix=true)
+    assert_true(plan.output(0) == expected)
+    assert_true(plan.report.segments[0].clusters[0].alpha)
+    assert_eq(plan.report.segments[0].frames, 1)
+  }
+}

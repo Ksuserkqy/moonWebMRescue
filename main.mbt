@@ -25,8 +25,13 @@ fn explain(report : @rescue.Report) -> Unit {
   }
   for i, segment in report.segments {
     for group in segment.clusters {
+      let label = if group.boundary == "prefix" {
+        "截断簇的完整前缀"
+      } else {
+        "完整视频簇"
+      }
       println(
-        "  完整视频簇从 \{group.start_ms} 毫秒开始，有 \{group.frames} 帧",
+        "  \{label}从 \{group.start_ms} 毫秒开始，有 \{group.frames} 帧",
       )
     }
     let s = segment.source
@@ -92,7 +97,11 @@ fn main {
     Ok(capture) => capture
     Err(code) => return respond(json, 2, Some(code))
   }
-  let plan = @rescue.recover(capture.chunks, base=capture.base)
+  let plan = @rescue.recover(
+    capture.chunks,
+    base=capture.base,
+    keep_prefix=opts.keep_prefix,
+  )
   let report = Some(plan.report)
   if plan.report.error is Some(reason) {
     return respond(json, 3, Some(reason), report~)
