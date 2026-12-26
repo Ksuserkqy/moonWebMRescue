@@ -145,7 +145,8 @@ test("folder imports respect manifest paths, numbering, gaps and invalid inputs"
   t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
   t.after(() => browser.close());
-  const {page, faults} = await open(browser, 390, 844);
+  const {page, faults} = await open(browser, 820, 900);
+  await page.setViewportSize({width: 390, height: 844});
   const capture = path.join(tmp, "capture.json");
   const options = {mime: "video/webm", sequence_base: 98, expected_count: 5,
     directory: "parts", pattern: "clip-NN.bin"};
@@ -162,6 +163,9 @@ test("folder imports respect manifest paths, numbering, gaps and invalid inputs"
   if (process.env.CAPTURE_DIR) {
     await page.screenshot({path: path.join(process.env.CAPTURE_DIR, "folder.png")});
   }
+  // Linux Chrome blocks native file selection below a 400px window width.
+  // Keep the narrow layout assertion, then exercise the picker at desktop size.
+  await page.setViewportSize({width: 820, height: 900});
   const [picker] = await Promise.all([page.waitForEvent("filechooser"),
     page.getByRole("button", { name:"选择分片文件夹" }).click()]);
   await picker.setFiles(tmp);
