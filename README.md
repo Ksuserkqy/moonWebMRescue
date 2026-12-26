@@ -82,6 +82,17 @@ moon run . -- --manifest private/capture.json
 moon run . -- --manifest private/capture.json --export --out-dir private/result
 ```
 
+### 从播放时间反查原始字节
+
+在「查看报告」中输入原始毫秒数，点「定位帧来源」。默认值取自打开报告时的播放进度。网页和 CLI 都用 MoonBit 的 `frame_at`，下载的 JSON 可附带本次查询。修改输入框、关闭报告或更换录制后清除查询结果。
+
+```sh
+moon run . -- --trace-ms 2200 --json
+moon run . -- --trace-ms 3150
+```
+
+`--trace-ms` 接受 0 到 2,147,483,647 之间、最多 10 位的十进制整数。JSON 中 `trace.requested_ms` 是查询时间，`trace.frame.pts_ms` 是实际命中的帧时间。输入 2,200 时，缺口内的 `trace.frame` 为 null。输入 3,150 时，应命中片段 2 的 3,000 ms 关键帧，载荷范围为 `[4:15, 4:4193)`。命令行的退出状态取决于恢复与导出结果，查询未命中不会把成功的恢复变成失败。
+
 ### 直接打开分片文件夹
 
 在 Chrome 的离线页面中点击「打开录屏 → 选择分片文件夹」，选择包含 `capture.json` 的目录。例如选择仓库中的 `fixtures/`，应报告缺少 2 号，得到各 10 帧的两段。也可以选择 `fixtures/chrome/voyage/` 读取完整的 110 帧。目录导入会按实际文件分析，切换缺片位置的按钮仅用于内置示例。
@@ -133,7 +144,7 @@ python3 tools/verify.py
 
 [时钟测试](tools/decode.test.mjs)覆盖两种音频时钟、偏差过大、采样数错误和缺少解码器。在断网 Chrome 中还会对三个内置示例和 94 帧的前缀场景进行真实解码，并验证压缩数据损坏时，即使结构可读也不能标记为解码通过。
 
-需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、20 帧基准对照及 54 个单视频轨与 21 个双轨 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
+需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、原片 25 个时间点逐帧溯源（20 帧摘要一致，缺口内 5 帧无结果）及 54 个单视频轨与 21 个双轨 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
 
 ## 导出并复核
 
@@ -171,7 +182,7 @@ let first : Bytes? = plan.output(0)
 
 [公开接口](rescue/pkg.generated.mbti)同时给出初始化数据、片段、视频簇和丢弃区的来源。字节范围左闭右开，首尾偏移分别相对于对应分片。样例第二段的范围为 `[3:900, 4:12194)`，标记的前两个字节位于 003。时间窗只使用被拒视频簇的可读时间码和下一次有效起点，无法确定的边界留空。`last_ms` 是最后一帧的时间戳，不代表播放结束时间。
 
-### 定位一帧的原始字节
+### 在代码中定位一帧的原始字节
 
 [可运行示例](examples/trace/)仅依赖纯 MoonBit 库。构建时嵌入四份实际存在的公开分片，运行时没有文件读写。
 

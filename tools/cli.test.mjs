@@ -160,3 +160,25 @@ test("pre-transfer checksums isolate an opaque VP8 payload change missed by stru
   assert.equal(print().status, 2, "must not replace a reference with unchecked digests");
   assert.equal(run(dir, 2, ...trusted, "--print-checksummed-manifest").error, "checksum_options");
 });
+
+test("trace at an original millisecond respects numbering and never steps across a gap", t => {
+  const dir = sandbox(t);
+  assert.equal(run(dir, 0, ...manifest).trace, undefined);
+  for (const raw of ["", "1.2", "-1", "1e2", "2147483648", "12345678900", "0xFF"]) {
+    const response = run(dir, 2, ...manifest, "--trace-ms", raw, "--export");
+    assert.equal(response.error, "invalid_trace_ms");
+  }
+  assert.equal(run(dir, 2, ...manifest, "--trace-ms", "1", "--trace-ms", "0").error,
+    "invalid_trace_ms");
+  assert.ok(!existsSync(join(dir, "recovered-1.webm")));
+  for (const ms of [1801, 2200, 2999, 4801, 2147483647]) {
+    assert.deepEqual(run(dir, 0, ...manifest, "--trace-ms", String(ms)).trace,
+      {requested_ms: ms, frame: null});
+  }
+  const {trace} = run(dir, 0, ...manifest, "--trace-ms", "003150");
+  assert.deepEqual(trace, {requested_ms:3150, frame:{
+    segment_index:1, pts_ms:3000, key:true,
+    source:{first_chunk:45, first_offset:15, last_chunk:45, end_offset:4193, bytes:4178},
+  }});
+  assert.equal(run(dir, 0, ...manifest, "--trace-ms", "3200").trace.frame.key, false);
+});
