@@ -226,3 +226,49 @@ test("trace at an original millisecond respects numbering and never steps across
   }});
   assert.equal(run(dir, 0, ...manifest, "--trace-ms", "3200").trace.frame.key, false);
 });
+
+test("explicit original bounds preserve missing numbers and never replace a manifest", t => {
+  const dir = sandbox(t);
+  const bare = ["--chunks", "parts", "--range", "41:45"];
+  const known = run(dir, 0, ...manifest, "--trace-ms", "3150", "--export", "--out-dir", "known");
+  const supplied = run(dir, 0, ...bare, "--trace-ms", "3150", "--export", "--out-dir", "bare");
+  assert.deepEqual(supplied, known);
+  for (const name of ["recovered-1.webm", "recovered-2.webm"]) {
+    assert.ok(readFileSync(join(dir, "known", name)).equals(readFileSync(join(dir, "bare", name))));
+  }
+  assert.ok(!existsSync(join(dir, "parts/capture.json")));
+  const absent = run(dir, 3, "--chunks", "parts", "--range", "40:45", "--export", "--out-dir", "x");
+  assert.equal(absent.error, "missing_header");
+  assert.deepEqual(absent.report.missing, [40,43]);
+  assert.ok(!existsSync(join(dir,"x")));
+  const voyage = join(fixture, "../chrome/voyage/chunks");
+  const whole = run(dir, 0, "--chunks", voyage, "--range", "0:15").report;
+  const tail = run(dir, 0, "--chunks", voyage, "--range", "0:16").report;
+  assert.equal(whole.segments[0].frames, 110);
+  assert.equal(whole.segments[0].clusters.at(-1).boundary, "eof");
+  assert.equal(tail.segments[0].frames, 108);
+  assert.deepEqual(tail.missing, [16]);
+  assert.equal(tail.gaps[0].discarded[0].reason, "unconfirmed_end");
+  writeFileSync(join(dir, "parts/capture.json"), "{bad");
+  assert.equal(run(dir, 2, ...bare).error, "manifest_present");
+});
+
+test("a bare directory requires one series and cannot silently drop known slots", t => {
+  const dir = sandbox(t);
+  for (const raw of ["41", "41:", "42:45", "41:44", "-1:45", "41:45:46", "45:41",
+    "1e1:46", "41:65577", "41:2147483647"]) {
+    assert.equal(run(dir, 2, "--range", raw, "--chunks", "parts").error, "invalid_range");
+  }
+  const bare = ["--chunks", "parts", "--range", "41:45"];
+  assert.equal(run(dir, 2, "--chunks", "parts").error, "range_required");
+  assert.equal(run(dir, 2, ...manifest, "--range", "41:45").error, "unexpected_range");
+  assert.equal(run(dir, 2, ...bare, "--input", "clip.webm").error, "multiple_inputs");
+  assert.equal(run(dir, 2, ...manifest, ...bare).error, "multiple_inputs");
+  assert.equal(run(dir, 2, ...bare, "--range", "41:45").error, "invalid_range");
+  symlinkSync(join(dir,"parts"), join(dir,"linked"));
+  assert.equal(run(dir, 2, "--chunks", "linked", "--range", "41:45").error, "invalid_directory");
+  symlinkSync("cam-41.part", join(dir,"parts/cam-43.part"));
+  assert.equal(run(dir, 2, ...bare).error, "not_regular_file");
+  writeFileSync(join(dir,"parts/mixed-5.bin"), "unrelated");
+  assert.equal(run(dir, 2, ...bare).error, "ambiguous_series");
+});

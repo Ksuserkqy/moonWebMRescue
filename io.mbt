@@ -68,24 +68,74 @@ priv struct Capture {
 }
 
 ///|
-fn read_capture(input : Input) -> Result[Capture, String] {
-  let limit = 268435456
-  let path = match input {
-    Single(file) =>
-      return read_file(file, limit).map(data => {
-        manifest: None,
-        chunks: [data],
-      })
-    Manifest(path) => path
-  }
+/// List only the selected root. Passing an anchor path, even without a
+/// manifest, lets all reads use the same regular-file and directory checks.
+extern "js" fn list_root(
+  dir : String,
+  accept : (String, FixedArray[String]) -> Unit,
+) -> String =
+  #| (dir, accept) => {
+  #|   const fs = process.getBuiltinModule("fs");
+  #|   const path = process.getBuiltinModule("path");
+  #|   let handle;
+  #|   try {
+  #|     const root = path.resolve(dir);
+  #|     if (!fs.lstatSync(root).isDirectory()) return "invalid_directory";
+  #|     const names = [];
+  #|     handle = fs.opendirSync(root);
+  #|     for (let item; (item = handle.readSync());) {
+  #|       if (names.length >= 65536) return "invalid_range";
+  #|       names.push(item.name);
+  #|     }
+  #|     accept(path.join(root, "capture.json"), names);
+  #|     return "";
+  #|   } catch {
+  #|     return "read_failed";
+  #|   } finally {
+  #|     handle?.closeSync();
+  #|   }
+  #| }
+
+///|
+fn read_manifest(path : String) -> Result[@rescue.Manifest, String] {
   let raw = match read_file(path, 65536) {
     Err(code) => return Err(code)
     Ok(bytes) => bytes
   }
   let text = @utf8.decode(raw[:]) catch { _ => return Err("invalid_utf8") }
-  let m = match @rescue.parse_manifest(text) {
-    Err(code) => return Err(code)
-    Ok(m) => m
+  @rescue.parse_manifest(text)
+}
+
+///|
+fn read_capture(input : Input) -> Result[Capture, String] {
+  let limit = 268435456
+  let (path, m) = match input {
+    Single(file) =>
+      return read_file(file, limit).map(data => {
+        manifest: None,
+        chunks: [data],
+      })
+    Manifest(path) =>
+      match read_manifest(path) {
+        Err(code) => return Err(code)
+        Ok(m) => (path, m)
+      }
+    Numbered(dir, first, last) => {
+      let mut anchor = ""
+      let mut files = []
+      let error = list_root(dir, fn(path, names) {
+        anchor = path
+        files = Array::from_fixed_array(names)
+      })
+      guard error == "" else { return Err(error) }
+      let found = @rescue.inspect_filenames(files).bind(series => {
+        series.manifest(first, last)
+      })
+      match found {
+        Err(code) => return Err(code)
+        Ok(m) => (anchor, m)
+      }
+    }
   }
   let mut remaining = limit
   let chunks = []

@@ -32,6 +32,8 @@ moon run . -- --manifest private/capture.json --export --out-dir private/out
 moon run . -- --manifest private/capture.json --export --zip --out-dir private/bundle
 ```
 
+If only numbered byte chunks remain, try `moon run . -- --chunks fixtures/chunks --range 0:4`. Supply both original endpoints, including missing slots. At least two matching .bin or .part names must be present. Use the manifest if available.
+
 Use `--export --zip` to write only `webmrescue.zip`, with one file per segment and the matching `webmrescue.json` report. The archive contains the video data and is unencrypted. Existing output files are never overwritten.
 
 Start from the [manifest](../fixtures/capture.json). Keep every original sequence number. An empty or absent file marks a hole. The optional `--keep-prefix` policy accepts complete blocks before an interruption only in an anchored, unknown-size, video-only cluster. When you have the complete capture before transmission, `--print-checksummed-manifest` writes an optional SHA-256 manifest to stdout. Store it separately and use it as trusted input after transmission.

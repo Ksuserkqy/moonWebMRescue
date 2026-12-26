@@ -42,10 +42,13 @@ node tools/build-demo.mjs
 
 ```sh
 moon run . -- --input private/session.webm --json
+moon run . -- --chunks fixtures/chunks --range 0:4 --json
 moon run . -- --manifest private/capture.json --keep-prefix --json
 moon run . -- --manifest private/capture.json --export --out-dir private/result
 moon run . -- --manifest private/capture.json --export --zip --out-dir private/bundle
 ```
+
+手里只有编号分片时，可用 [`--chunks DIR --range 首号:末号`](docs/usage.md#只有编号分片时) 指定原始范围，包含所有缺失编号。示例的 `0:4` 一共五个槽位。请用录制记录确认两端，避免把实际丢失的末片当成正常结束。
 
 需要一次保存全部结果时，`--export --zip` 只生成 `webmrescue.zip`。其中每个 `recovered-N.webm` 都能单独打开，`webmrescue.json` 记录来源和跳过的时间窗。ZIP 未加密，含实际录屏内容。
 

@@ -2,6 +2,7 @@
 priv enum Input {
   Single(String)
   Manifest(String)
+  Numbered(String, Int32, Int32)
 }
 
 ///|
@@ -15,8 +16,21 @@ priv struct Options {
 }
 
 ///|
+fn decimal(raw : StringView) -> Int32? {
+  guard !raw.is_empty() &&
+    raw.length() <= 10 &&
+    raw.iter().all(c => c is ('0'..<='9')) else {
+    return None
+  }
+  let value = @string.parse_int(raw, radix=10) catch { _ => return None }
+  Some(value)
+}
+
+///|
 fn options(args : ArrayView[String]) -> Result[Options, String] {
   let mut input = None
+  let mut directory = None
+  let mut bounds = None
   let mut trace_ms = None
   let mut output = None
   let mut export_files = false
@@ -25,24 +39,31 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
     match args[i] {
       "--export" => export_files = true
       "--trace-ms" => {
-        guard trace_ms is None && i + 1 < args.length() else {
+        guard trace_ms is None &&
+          i + 1 < args.length() &&
+          decimal(args[i + 1][:]) is Some(ms) else {
           return Err("invalid_trace_ms")
-        }
-        let raw = args[i + 1]
-        guard !raw.is_empty() &&
-          raw.length() <= 10 &&
-          raw.iter().all(c => c is ('0'..<='9')) else {
-          return Err("invalid_trace_ms")
-        }
-        let ms = @string.parse_int(raw, radix=10) catch {
-          _ => return Err("invalid_trace_ms")
         }
         trace_ms = Some(ms)
         i += 1
       }
+      "--range" => {
+        guard bounds is None &&
+          i + 1 < args.length() &&
+          args[i + 1].split_once(":") is Some((a, b)) &&
+          decimal(a) is Some(first) &&
+          decimal(b) is Some(last) &&
+          first <= last &&
+          last < 0x7fffffff &&
+          last - first < 65536 else {
+          return Err("invalid_range")
+        }
+        bounds = Some((first, last))
+        i += 1
+      }
       "--json" | "--keep-prefix" | "--print-checksummed-manifest" | "--zip" =>
         ()
-      "--manifest" | "--input" | "--out-dir" => {
+      "--manifest" | "--input" | "--chunks" | "--out-dir" => {
         guard i + 1 < args.length() &&
           !args[i + 1].is_empty() &&
           !args[i + 1].has_prefix("-") else {
@@ -52,8 +73,15 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
         if args[i] == "--out-dir" {
           guard output is None else { return Err("multiple_outputs") }
           output = Some(path)
+        } else if args[i] == "--chunks" {
+          guard input is None && directory is None else {
+            return Err("multiple_inputs")
+          }
+          directory = Some(path)
         } else {
-          guard input is None else { return Err("multiple_inputs") }
+          guard input is None && directory is None else {
+            return Err("multiple_inputs")
+          }
           input = Some(
             if args[i] == "--input" {
               Single(path)
@@ -67,6 +95,12 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
       _ => return Err("unknown_option")
     }
     i += 1
+  }
+  match (directory, bounds) {
+    (None, None) => ()
+    (Some(dir), Some((first, last))) => input = Some(Numbered(dir, first, last))
+    (Some(_), None) => return Err("range_required")
+    (None, Some(_)) => return Err("unexpected_range")
   }
   let zip = args.contains("--zip")
   guard export_files || (output is None && !zip) else {
@@ -105,11 +139,14 @@ fn help() -> Unit {
     #|moon run . -- [--manifest capture.json | --input clip.webm] [--json] [--keep-prefix]
     #|              [--trace-ms N] [--export [--zip] [--out-dir DIR]]
     #|
+    #|moon run . -- --chunks fixtures/chunks --range 0:4 --json
     #|moon run . -- --manifest capture.json --print-checksummed-manifest
     #|
     #|默认只分析 fixtures/capture.json，不写文件。
     #|--manifest  使用清单所在目录下的编号分片，空文件视为缺片。
     #|--input     将一个 WebM 文件作为单个连续区间。
+    #|--chunks    读取没有 capture.json 的目录，至少两个同系列 .bin 或 .part 文件。
+    #|--range     配合 --chunks，原始首号:末号，含两端和所有缺片，例如 0:4。
     #|--keep-prefix  仅单视频轨，可保留流式视频簇断点前的完整块。
     #|--print-checksummed-manifest  为可信、完整的原始分片生成带 SHA-256 的清单，仅打印。
     #|--trace-ms  按非负整数毫秒定位原始视频帧的分片与字节范围，缺口返回空。

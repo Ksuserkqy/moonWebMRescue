@@ -6,9 +6,13 @@
 
 以下工作已合入主分支。按功能归组，各组内从新到旧排列。
 
+### 只有编号分片的目录
+
+- 新增 `inspect_filenames` 和 `--chunks DIR --range 首号:末号`。确认原始范围后复用清单恢复逻辑，保留缺失槽位。已有清单、重复编号或混合命名会中止识别。
+
 ### 批量保存
 
-- 网页增加「下载 ZIP」。包内报告附带已完成的解码检查和帧定位，支持断网与键盘操作。
+- [#32](https://github.com/Ksuserkqy/moonWebMRescue/pull/32) 网页增加「下载 ZIP」。包内报告附带已完成的解码检查和帧定位，支持断网与键盘操作。
 - [#31](https://github.com/Ksuserkqy/moonWebMRescue/pull/31) `--export --zip` 将各段视频和报告写入同一份 ZIP。使用纯 MoonBit 写出目录和 CRC-32，独立验证归档内容、冲突保护和写入失败回滚。
 
 ### 导出开销
