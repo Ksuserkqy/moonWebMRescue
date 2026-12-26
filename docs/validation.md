@@ -1,0 +1,111 @@
+# 复现实验与验收
+
+[返回项目首页](../README.md) · [在线演示](https://ksuserkqy.github.io/moonWebMRescue/)
+
+以下命令均从仓库根目录运行。
+
+## 一键验收
+
+需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。如果只想验证五秒样例，可直接跳到[运行样例](#运行样例)。
+
+```sh
+python3 tools/verify.py
+```
+
+[验收脚本](../tools/verify.py)将视频导出到临时目录。构建产物位于 `_build/`。完整运行应看到以下结果。
+
+| 环节 | 当前固定输入的结果 |
+| --- | --- |
+| MoonBit 格式检查、静态检查与测试 | JS 全量 43 项，Native、Wasm 和 Wasm GC 各 40 项纯库与示例测试 |
+| Node.js 集成测试 | 7 项 CLI 测试与 2 项浏览器音频时钟测试 |
+| 独立 Opus 包检查 | 3,098 组包布局与系统 libopus 对照 |
+| 五秒样例 | 25 个原始时间点中 20 帧来源与摘要一致，缺口内 5 帧均无命中。另测隐藏帧 |
+| Chrome 固定录制 | 54 组单视频轨输入、21 组双轨输入、22 组双轨重新分片输入 |
+| [多缺片组合](multiple-gaps.md) | 279 组，每组测试完整簇与前缀两种策略 |
+
+[GitHub Actions](../.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，另用 `moon info` 核对公开接口。测试数量会随新增用例变化，任意一步失败都会中断验收。
+
+### 另行检查浏览器
+
+安装新版 Chrome。在一键验收完成后，用以下命令将浏览器测试工具安装到忽略的构建目录，复测两个版本。测试仅使用合成输入。
+
+```sh
+npm install --prefix _build/browser --ignore-scripts --no-audit --no-fund --no-save playwright-core@1.62.1
+export NODE_PATH="$PWD/_build/browser/node_modules"
+node tools/offline.test.cjs
+node tools/build-demo.mjs --pages
+node tools/pages.test.cjs
+```
+
+[离线测试](../tools/offline.test.cjs)在断网 Chrome 中逐一对照 17 种帆船输入在两种策略下的 34 份报告与导出字节，验证目录导入、时间查询、双缺片和三个样例的逐段解码。压缩数据损坏时，即使结构可读也不得标为解码通过。[时钟测试](../tools/decode.test.mjs)另外覆盖两种音频时钟、偏差过大、采样数错误和缺少解码器。
+
+[Pages 测试](../tools/pages.test.cjs)确认公开版本只内嵌帆船的 16 个原始分片。下方可选命令会访问公开部署，用全新浏览器会话验证下载的网页与初次响应逐字节相同。断网后继续切换缺片、验证解码、保存并重新导入视频。
+
+```sh
+VERIFY_PAGES_LIVE=1 node tools/pages.test.cjs
+```
+
+## 运行样例
+
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 24，在仓库根目录执行。默认目标为 JavaScript。以下命令仅分析样例和运行测试。
+
+```sh
+moon run .
+moon test
+```
+
+[录制清单](../fixtures/capture.json)预期有 5 个分片，[实际目录](../fixtures/chunks/)故意缺少编号 002。编号 003 和 004 的分界还将一个视频簇的起始标记切成两半。样例共 5 秒，每秒 5 帧。
+
+| 原始时间窗 | 处理方式 | 保留帧数 |
+| --- | --- | ---: |
+| 0 ≤ t < 2 秒 | 导出第 1 段 | 10 |
+| 2 ≤ t < 3 秒 | 跳过不完整的视频簇 | 0 |
+| 3 ≤ t < 5 秒 | 跨相邻分片识别有效起点，导出第 2 段 | 10 |
+
+恢复过程只读清单和分片。[完整原片](../fixtures/complete.webm)与两个 reference 文件供对照使用。可查阅[预期结果](../fixtures/expected.json)。
+
+## 真实浏览器录制实验
+
+[四组 Chrome 合成录制](../fixtures/chrome/)保留 MediaRecorder 原始分片边界。帆船场景共 16 个分片、110 帧。普通矩形样例共 17 个分片。第一个分片只有一个字节。完整录制可读取 70 帧，临时拿掉编号 7 后，恢复两段共 46 帧。逐个缺片测试会重新按源时间戳、压缩包摘要与原始字节检查结果。
+
+```sh
+moon run . -- --manifest fixtures/chrome/voyage/capture.json
+moon run . -- --manifest fixtures/chrome/opaque/capture.json
+moon build --target js --release
+python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps
+python3 tools/browser_check.py --all-gaps
+python3 tools/browser_check.py fixtures/chrome/alpha --all-gaps
+```
+
+透明矩形实录包含动态透明度。Chrome 可能在普通视频上也标记 AlphaMode，因此 `video.alpha_mode` 只反映头部声明，`clusters[].alpha` 表示已验证配对的附加块。透明录制仅支持实测的 Chrome VP8 BlockGroup 布局，每帧一个 Block 和一个 ID 为 1 的 BlockAdditional。两路 VP8 都要从关键帧起播，后续 ReferenceBlock 的原始整数必须匹配前一帧时间戳。测试额外用 libvpx 独立解码并逐帧对比透明度平面。参见 [WebM 透明度设计](https://wiki.webmproject.org/alpha-channel)。
+
+### 带声音的 Chrome 录屏
+
+[带同步脉冲的样例](../fixtures/chrome/av/)来自 Chrome 159 的 MediaRecorder。20 个原始分片包含 70 帧 VP8 与 80 个 Opus 包。临时移除 007.bin 时，预期保留两段，各有 23 帧视频和 24 个音频包、34 帧视频和 39 个音频包。第二段从原始视频时间 2,519 ms 起播，首个音频包在 2,572 ms，保留了原有的 53 ms 时间差。
+
+```sh
+moon run . -- --manifest fixtures/chrome/av/capture.json
+moon build --target js --release
+python3 tools/av_check.py
+```
+
+要验证另一份完整合成录制，可使用 `python3 tools/av_check.py _build/new-av`。详见[重新录制与验收](audio.md)。
+
+该模式仅支持[实测布局与同步约束](audio.md)。每段的首个视频帧必须是关键帧。连续簇可以只含音频，也可以从依赖先前画面的帧开始。断点后清空两路历史，重新找起点。双轨只保留完整簇，`--keep-prefix` 不放宽此限制。
+
+## 与直接拼接的对照
+
+在 52 个单缺片场景中，WebMRescue 按完整簇保留 3,082 个与原片匹配的视频包，未发现多余或不匹配的包。开启 `--keep-prefix` 后，47 个场景多恢复了共 331 个匹配包，合计 3,413 个，仍无不匹配项。FFmpeg 9.0.2 直接拼接封装保留了 3,477 个匹配包，另有 105 个无法匹配。差额中的 395 个匹配包在完整簇范围外。结果限于这些合成录制，详见[方法与取舍](measurements.md)。
+
+```sh
+moon build --target js --release
+python3 tools/evaluate.py
+```
+
+## 损坏范围回归
+
+[系统化测试](../rescue/invariants_wbtest.mbt)对三个最小有限长度簇的 111 字节媒体区穷举 6,216 个非空连续缺口。测试从原始分片和报告偏移重新取出保留字节，检查未跨缺口、时间单调、再次恢复得到相同输出。另对三类最小输入逐比特翻转，并覆盖不同分片粒度。任意位翻转可能仍构成合法压缩数据，这些测试只约束结构和来源。
+
+这项测试发现首个 Cluster 标记只剩 1–3 字节时，原逻辑会误判整个录制头失效。现在完整校验 Info 和 Tracks 后可丢弃这段残余，在下一段连续数据内独立寻找有效关键帧。
+
+[验收脚本](../tools/verify.py)还在临时副本中清除第 3 秒关键帧的显示位。ffprobe 能读到 10 个包，却只解出 9 幅画面。分别改变 VP8 和容器的可见性标志后，恢复结果都从 4,000 ms 的下一组关键帧重新开始，后 5 帧的时间戳和载荷仍与原片相同。查询 3,000 ms 无结果。
