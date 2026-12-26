@@ -11,7 +11,7 @@ const core = join(process.env.MOON_HOME || join(homedir(), ".moon"), "lib/core")
 const escape = s => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 const licenses = [text("LICENSE"), text(join(core, "LICENSE")), text(join(core, "NOTICE"))];
 execFileSync("moon", ["build", "web", "--target", "js", "--release"], { cwd: root, stdio: "inherit" });
-const worker = [text("_build/js/release/build/web/web.js"), text("web/worker.js")].join("\n");
+const worker = [text("_build/js/release/build/web/web.js"), text("web/decode.js"), text("web/worker.js")].join("\n");
 const chunks = {};
 for (const name of ["voyage", "av", "alpha"]) {
   const root = "fixtures/chrome/" + name + "/";

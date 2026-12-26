@@ -21,6 +21,8 @@ node tools/build-demo.mjs
 | 双轨 | 57 帧视频，63 个音频包 | 默认静音，可用播放器的扬声器按钮开启短脉冲，报告中能看到音轨预热位置 |
 | 透明 | 58 帧视频 | 方格衬底透过半透明区域可见，导出的 WebM 保留透明度附加块 |
 
+点击「验证解码」，浏览器会为每段重新创建解码器，逐帧检查视频和透明度，对双轨样例还会检查音频采样与时间。默认帆船样例的两段应分别解出 48 和 50 帧。点击「查看明细」核对每段结果。切换缺片、策略或输入会清除上一次验证。JSON 中可选的 `decode` 单独记录解码结果，`validation` 仍只描述结构与摘要。解码成功无法证明内容与原片一致。
+
 ![帆船实录移除 7 号分片后保留两段共 98 帧的离线预览](docs/preview.png)
 
 ## 运行样例
@@ -128,6 +130,8 @@ node --test tools/cli.test.mjs
 ```sh
 python3 tools/verify.py
 ```
+
+[时钟测试](tools/decode.test.mjs)覆盖两种音频时钟、偏差过大、采样数错误和缺少解码器。在断网 Chrome 中还会对三个内置示例和 94 帧的前缀场景进行真实解码，并验证压缩数据损坏时，即使结构可读也不能标记为解码通过。
 
 需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、20 帧基准对照及 54 个单视频轨与 21 个双轨 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
 

@@ -71,7 +71,7 @@ function button(cls, title, action) {
   return b;
 }
 
-let worker, report, selection = -1, slot = 7, generation = 0, currentUrl;
+let worker, report, verification, selection = -1, slot = 7, generation = 0, currentUrl;
 let sample = true, folder = false, duration = 0, origin = 0, task = 0;
 const pending = new Map();
 const engineURL = URL.createObjectURL(new Blob([bytes($("engine").textContent)],
@@ -85,6 +85,13 @@ function startWorker() {
   worker.onmessage = ({data}) => {
     const request = pending.get(data.id);
     if (!request) return;
+    if (data.progress) {
+      if (request.generation === generation) {
+        const {index, total} = data.progress;
+        $("validation").textContent = "正在解码片段 " + (index + 1) + " / " + total;
+      }
+      return;
+    }
     pending.delete(data.id);
     if (data.failed) request.reject(new Error("analysis"));
     else request.resolve(data);
@@ -99,7 +106,7 @@ function startWorker() {
 function request(action, index, chunks, entries) {
   return new Promise((resolve, reject) => {
     const id = ++task;
-    pending.set(id, {resolve, reject});
+    pending.set(id, {resolve, reject, generation});
     worker.postMessage({ id, action, index, chunks, entries, keepPrefix: $("prefix").checked },
       chunks ? chunks.map(data => data.buffer) : []);
   });
@@ -234,8 +241,10 @@ function render() {
     const packets = segments.reduce((sum, s) => sum + s.audio.packets, 0);
     $("benefit").textContent = packets + " 个音频包";
   }
-  $("validation").replaceChildren(icon("info"), report.integrity ?
-    "已核对分片摘要和结构，未逐帧验证解码" : "仅校验结构，未逐帧验证解码");
+  $("validation").replaceChildren(icon("info"), report.integrity ? "已核对摘要与结构" : "仅通过结构检查");
+  $("verify").hidden = !segments.length;
+  $("verify").disabled = false;
+  $("verify").textContent = "验证解码";
   $("segments").replaceChildren();
   const preceding = new Map(gaps.map(g => [g.resume_ms, g]));
   segments.forEach((s, i) => {
@@ -371,12 +380,53 @@ $("guide").onclick = () => {
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
     "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
+    "「验证解码」使用浏览器 WebCodecs，逐段核对视频、透明度和音频的解码数量与原始时间戳。验证时不播放声音。结果仅适用于当前输入，无法证明与丢失的原片完全一致。",
     "双轨示例含每秒一次的短脉冲，预览默认静音。每段开头两个音频包用于解码预热，声音可能与原录制有差异。透明示例用方格衬底展示透明度。",
     "每段单独下载，保留原始视频簇。结构校验不能证明每一帧都能解码。请使用项目的 FFmpeg 对照命令独立复核。",
   ]) area.append(el("p", "", text));
 };
 $("licenses").onclick = () => {
   modal("开源许可").append(el("pre", "", $("licenseText").content.textContent));
+};
+const decodeReasons = {
+  unsupported: "当前浏览器没有可用的解码器",
+  limit: "超过浏览器验证的资源上限",
+  timeout: "解码器未按时返回",
+  decoder: "解码器拒绝数据",
+  timestamp: "解码时间戳与输入时钟不符",
+  clock_drift: "解码采样时钟与原始时间偏差超过 20 ms",
+  audio_shape: "音频采样数、声道或采样率不符",
+  frame_size: "解码图像尺寸不符",
+  count: "解码输出数量不符",
+  packet: "无法读取已验证的编码包",
+};
+$("verify").onclick = async () => {
+  if (verification) return $("report").click();
+  const version = generation;
+  $("verify").disabled = true;
+  $("validation").textContent = "正在准备解码…";
+  try {
+    const result = await request("verify");
+    if (version !== generation || !result.decode) return;
+    verification = result.decode;
+    const status = verification.status;
+    const n = verification.segments.filter(s => s.status === "passed").length;
+    $("validation").dataset.state = status;
+    const message = status === "passed" ? "全部 " + n + " 段解码通过" :
+      verification.segments.every(s => s.reason === "unsupported") ? "浏览器不支持解码验证" :
+        n + " / " + verification.segments.length + " 段通过";
+    $("validation").replaceChildren(icon(status === "passed" ? "check" : "info"), message);
+    document.querySelectorAll(".caption").forEach((caption, i) => {
+      const s = verification.segments[i];
+      const text = s.status === "passed" ? "通过" : s.status === "failed" ? "失败" : "未验证";
+      caption.append(el("span", "proof " + s.status, text));
+    });
+    $("verify").textContent = "查看明细";
+  } catch {
+    if (version === generation) $("validation").textContent = "未完成解码验证，可重试";
+  } finally {
+    if (version === generation) $("verify").disabled = false;
+  }
 };
 $("report").onclick = () => {
   const area = modal("恢复报告", true);
@@ -401,6 +451,19 @@ $("report").onclick = () => {
   }
   report.segments.forEach((s, i) => {
     area.append(el("strong", "", "片段 " + two(i+1) + " · " + s.frames + " 帧"));
+    if (verification) {
+      const check = verification.segments[i];
+      const line = check.status === "passed" ?
+        "解码通过，视频 " + check.video + " 帧" + (check.alpha ? "，透明度 " + check.alpha + " 帧" : "") +
+        (check.audio ? "，音频 " + check.audio + " 包" : "") :
+        (check.status === "failed" ? "解码失败，" : "未验证，") + decodeReasons[check.reason];
+      area.append(el("p", "proof " + check.status, "WebCodecs · " + line));
+      if (check.audio_clock) {
+        const clock = check.audio_clock === "packet_pts" ? "原包时间" : "连续采样时钟";
+        area.append(el("p", "", "解码音频使用" + clock + "，与原包时间最大相差 " +
+          check.max_audio_delta_us / 1000 + " ms。"));
+      }
+    }
     if (s.audio) {
       area.append(el("p", "", "Opus · " + s.audio.packets + " 包 · " + clockRange(s.audio) +
         "。前两包用于解码预热，第三包从 " + time(s.audio.warmup_until_ms) + " 开始。"));
@@ -416,11 +479,13 @@ $("report").onclick = () => {
     }
     area.append(table);
   });
-  area.append(el("p", "", "结构与摘要检查无法代替解码验证。JSON 文件不包含文件名、分片摘要或视频载荷。"));
+  if (verification) area.append(el("p", "", "解码验证比较了帧数、时间戳和输出格式，无法证明内容与原片一致。"));
+  else area.append(el("p", "", "尚未逐帧验证解码。"));
+  area.append(el("p", "", "JSON 文件不包含文件名、分片摘要或视频载荷。"));
 };
 $("save").onclick = () => {
   const data = { schema_version: 1, validation: report.integrity ? "structure_and_checksums" : "structure_only",
-    error: report.error || null, report, exported: 0 };
+    error: report.error || null, report, exported: 0, decode: verification || undefined };
   saveFile(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}), "webmrescue.json");
 };
 function markSlots() {
@@ -449,6 +514,9 @@ async function analyze(index, file) {
   $("benefit").textContent = "";
   selection = -1;
   report = null;
+  verification = null;
+  $("verify").hidden = true;
+  $("validation").removeAttribute("data-state");
   notify("");
   clearPlayer("正在分析录屏…");
   $("report").disabled = true;
