@@ -12,9 +12,13 @@ const escape = s => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 const licenses = [text("LICENSE"), text(join(core, "LICENSE")), text(join(core, "NOTICE"))];
 execFileSync("moon", ["build", "web", "--target", "js", "--release"], { cwd: root, stdio: "inherit" });
 const worker = [text("_build/js/release/build/web/web.js"), text("web/worker.js")].join("\n");
-const sample = JSON.parse(text("fixtures/chrome/voyage/capture.json"));
-const chunks = Array.from({ length: sample.expected_count }, (_, i) =>
-  encoded("fixtures/chrome/voyage/chunks/" + String(i).padStart(3, "0") + ".bin"));
+const chunks = {};
+for (const name of ["voyage", "av", "alpha"]) {
+  const root = "fixtures/chrome/" + name + "/";
+  const sample = JSON.parse(text(root + "capture.json"));
+  chunks[name] = Array.from({ length: sample.expected_count }, (_, i) =>
+    encoded(root + "chunks/" + String(i).padStart(3, "0") + ".bin"));
+}
 const content = {
   STYLE: text("web/style.css"),
   APP: text("web/app.js"),

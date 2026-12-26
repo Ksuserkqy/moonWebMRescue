@@ -259,3 +259,76 @@ test("Web Crypto and Node agree on a corrupted but structurally valid recording"
   assert.deepEqual(faults, []);
   await page.close();
 });
+
+test("built-in AV and alpha examples play and export the CLI bytes", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webmrescue-tracks-"));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  t.after(() => browser.close());
+  const { page, faults } = await open(browser, 1366, 860);
+  for (const [example, slots] of [["av", 20], ["alpha", 18]]) {
+    await page.locator("#examples").selectOption(example);
+    await page.waitForFunction(() => document.querySelector("video").readyState >= 2);
+    assert.equal(await page.locator("#slots button").count(), slots);
+    const work = path.join(tmp, example);
+    fs.cpSync(path.join(root, "fixtures/chrome", example), work,
+      { recursive: true, filter: p => path.basename(p) !== "007.bin" });
+    const run = spawnSync(process.execPath, [cli, "--manifest", "capture.json", "--json", "--export"],
+      { cwd: work, encoding:"utf8" });
+    assert.equal(run.status, 0);
+    const report = await readReport(page);
+    assert.deepEqual(report, JSON.parse(run.stdout).report);
+    assert.equal(report.segments.length, 2);
+    if (example === "av") {
+      assert.equal(await page.locator("#benefit").textContent(), "63 个音频包");
+      assert.ok(await page.locator("#prefix").isHidden());
+      await page.locator("#report").click();
+      assert.match(await page.locator("#details").textContent(), /预热/);
+      await page.keyboard.press("Escape");
+    } else {
+      assert.ok(await page.locator("#sound").isHidden());
+      assert.ok(await page.locator("#prefix").isVisible());
+      assert.ok(await page.locator("#screen.checker").isVisible());
+    }
+    assert.ok(await page.locator("#video").evaluate(v => v.muted));
+    for (const [width, height] of [[320, 660], [390, 844], [800, 900], [1366, 860]]) {
+      await page.setViewportSize({width, height});
+      await page.evaluate(() => {
+        document.activeElement.blur();
+        window.scrollTo(0, 0);
+        return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      assert.ok(await page.evaluate(() => document.body.scrollWidth <= innerWidth &&
+        [".controls", "#slots", "#slots [aria-pressed=true]"].every(s => {
+          const box = document.querySelector(s);
+          return box.scrollWidth <= box.clientWidth + 1;
+        })), example + " overflow at " + width);
+      if (process.env.CAPTURE_DIR) {
+        await page.screenshot({path:path.join(process.env.CAPTURE_DIR, example + width + ".png"), fullPage:true});
+      }
+    }
+    if (example === "av") {
+      await page.locator("#sound").click();
+      assert.equal(await page.locator("#sound").getAttribute("aria-label"), "静音");
+      assert.equal(await page.locator("#video").evaluate(v => v.muted), false);
+    }
+    await page.locator("#advance").click();
+    await page.waitForFunction(ms => document.querySelector("video").currentTime * 1000 > ms + 50,
+      report.segments[1].start_ms);
+    await page.locator("#playback").click();
+    assert.ok((await download(page, page.locator(".segment .plain").nth(1))).equals(
+      fs.readFileSync(path.join(work, "recovered-2.webm"))));
+    await page.locator("#slots button").nth(slots-1).click();
+    await page.waitForSelector(".segment");
+    await page.locator("#reset").click();
+    await page.waitForSelector(".segment");
+    assert.match(await page.locator("#summary").textContent(), /70 帧/);
+  }
+  await page.locator("#examples").selectOption("voyage");
+  await page.locator("#summary").filter({hasText:"98 帧"}).waitFor();
+  assert.equal(await page.locator("#slots button").count(), 16);
+  assert.ok(await page.locator("#sound").isHidden());
+  assert.ok(await page.locator("#screen.checker").count() === 0);
+  assert.deepEqual(faults, []);
+  await page.close();
+});

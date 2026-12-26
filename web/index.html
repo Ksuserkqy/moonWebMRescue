@@ -22,6 +22,8 @@
     <symbol id="ico-file" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8Zm0 0v5h5M9 12h6m-6 4h6"/></symbol>
     <symbol id="ico-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     <symbol id="ico-split" viewBox="0 0 24 24"><path d="M3 6v12m18-12v12M9 4l-3 16m12-16-3 16"/></symbol>
+    <symbol id="ico-volume" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zm13-1q3 4 0 8m3-11q6 7 0 14"/></symbol>
+    <symbol id="ico-muted" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zm13 1 5 5m0-5-5 5"/></symbol>
     <symbol id="ico-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
   </svg>
   <header>
@@ -41,7 +43,12 @@
     <div class="titleRow">
       <div class="name">
         <h1 id="name">湖上帆影</h1>
-        <span id="kind">示例录屏</span>
+        <select id="examples" aria-label="切换录屏示例" title="切换录屏示例">
+          <option value="voyage" data-title="湖上帆影">单轨示例</option>
+          <option value="av" data-title="音画同步">双轨示例</option>
+          <option value="alpha" data-title="透明画布">透明示例</option>
+        </select>
+        <span id="kind" hidden></span>
       </div>
       <p id="meta"></p>
       <button class="quiet" id="sample" hidden><svg class="icon"><use href="#ico-back"/></svg>返回示例</button>
@@ -60,6 +67,7 @@
           <output id="clock">00:00.000</output>
           <input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="片段内定位">
           <span id="end">00:00.000</span>
+          <button class="plain" id="sound" title="开启声音" aria-label="开启声音" hidden><svg class="icon"><use href="#ico-muted"/></svg></button>
           <button class="plain" id="fullscreen" title="全屏" aria-label="全屏"><svg class="icon"><use href="#ico-full"/></svg></button>
         </div>
       </section>
@@ -71,7 +79,8 @@
         <p class="summary" id="summary" role="status" aria-live="polite">正在分析录屏…</p>
         <div id="segments"></div>
         <div class="policy">
-          <label><input type="checkbox" id="prefix" disabled>保留断点前的完整帧</label>
+          <span id="audioPolicy" hidden>双轨仅保留完整簇</span>
+          <label id="prefixPolicy"><input type="checkbox" id="prefix" disabled>保留断点前的完整帧</label>
           <output id="benefit" for="prefix"></output>
         </div>
         <p class="footnote" id="validation"></p>
