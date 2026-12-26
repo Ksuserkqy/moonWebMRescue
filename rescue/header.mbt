@@ -156,7 +156,10 @@ fn parse_header(b : Bytes, available : Int32) -> Result[Header, String] {
   let mut info = false
   let mut tracks = None
   while pos < b.length() {
-    if b[pos:].has_prefix(b"\x1f\x43\xb6\x75") {
+    // A cut inside the very first ID does not invalidate complete Info
+    // and Tracks. Leave the prefix in the run for the discard report.
+    if b[pos:].has_prefix(cluster_id) ||
+      (b.length() - pos < 4 && cluster_id[:].has_prefix(b[pos:])) {
       break
     }
     guard element(b, pos, b.length()) is Some(e) else {

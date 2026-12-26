@@ -1,4 +1,7 @@
 ///|
+let cluster_id : Bytes = b"\x1f\x43\xb6\x75"
+
+///|
 priv struct Group {
   start : Int32
   end : Int32
@@ -122,7 +125,7 @@ fn live_end(
 ) -> Result[(Int32, String), String] {
   let mut p = payload
   while p < b.length() {
-    if b[p:].has_prefix(b"\x1f\x43\xb6\x75") {
+    if b[p:].has_prefix(cluster_id) {
       return Ok((p, "next_cluster"))
     }
     guard element(b, p, b.length()) is Some(e) else {

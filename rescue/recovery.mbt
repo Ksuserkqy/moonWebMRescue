@@ -207,7 +207,7 @@ fn Scan::scan(
     pos = to
   }
   while pos < b.length() {
-    if !b[pos:].has_prefix(b"\x1f\x43\xb6\x75") {
+    if !b[pos:].has_prefix(cluster_id) {
       // Metadata is not media. Skip the entire element, including marker-like
       // data inside it, when a previous element established this boundary.
       if anchored &&
@@ -219,7 +219,7 @@ fn Scan::scan(
         pos = e.end
         continue
       }
-      let to = match b[pos:].find(b"\x1f\x43\xb6\x75") {
+      let to = match b[pos:].find(cluster_id) {
         None => b.length()
         Some(delta) => pos + delta
       }
