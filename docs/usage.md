@@ -25,7 +25,7 @@ node tools/build-demo.mjs
 
 ## 分析自己的录屏
 
-将私人数据留在本地被忽略的 `private/` 目录。命令行接受一个 WebM 文件或一份清单。默认只读。
+将私人数据留在本地被忽略的 `private/` 目录。命令行接受 WebM 文件、清单或原始编号范围明确的分片目录。默认只读。
 
 ```sh
 moon run . -- --help
@@ -33,6 +33,19 @@ moon run . -- --input private/session.webm --json
 moon run . -- --manifest private/capture.json
 moon run . -- --manifest private/capture.json --export --out-dir private/result
 ```
+
+### 只有编号分片时
+
+```sh
+moon run . -- --chunks fixtures/chunks --range 0:4 --trace-ms 3150
+moon run . -- --chunks private/parts --range 41:45 --export --zip --out-dir private/bundle
+```
+
+`--chunks` 选择直接放置分片的目录，`--range` 必须给出录制时的首号和末号，两个端点都包含在内。例如 `cam-41.part`、`cam-42.part`、`cam-44.part`、`cam-45.part` 配合 `41:45`，中间会保留缺片 43。若原本还有 40 号首片，请填 `40:45`。首片丢失后会停止导出。
+
+- 至少两个同一录制的 `.bin` 或 `.part` 文件，编号用 1 至 10 位十进制数字，位于扩展名前。前缀、扩展名和补零规则必须一致。文件名不以点开头，前缀不能含清单占位符大写 N。不会递归读取子目录或把多个 WebM 当作分片。
+- 不接受重复编号、多组文件、与已见编号冲突的范围、超过 65,536 个槽位或末号大于 2,147,483,646。没有可信摘要时仅做结构检查。目录已有 `capture.json` 时用 `--manifest`。编号识别不会修改目录或创建清单。
+- 最低和最高的现存编号无法证明录制边界。以帆船样例为例，`0:15` 能确认末尾的完整块并保留 110 帧。用同一组文件模拟原本还有一片的 `0:16`，末片 16 缺失，默认保留 108 帧，最后一个簇记为 `unconfirmed_end`。请根据录制时的记录填写，无法确定范围时先核实来源。
 
 ### 将所有片段和报告打包
 

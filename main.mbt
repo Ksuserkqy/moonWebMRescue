@@ -143,7 +143,21 @@ fn respond(
       show_trace(ms, frame)
     }
     if status == 2 && code is Some(reason) {
-      println("输入错误（\{reason}），请使用 --help 查看用法。")
+      let advice = match reason {
+        "range_required" =>
+          "请用 --range 指定录制时的首号和末号，例如 0:4。"
+        "unexpected_range" => "--range 仅与 --chunks 同用。"
+        "invalid_range" =>
+          "请检查原始编号。须包含全部分片，最多 65,536 个槽位。"
+        "ambiguous_series" =>
+          "分片命名不一致或编号重复，请改用 --manifest 和清单。"
+        "manifest_present" =>
+          "目录已有 capture.json，请用 --manifest 指定它。"
+        "missing_manifest" =>
+          "目录需要至少两个同系列的 .bin 或 .part 文件，其他布局请用 --manifest。"
+        _ => "请使用 --help 查看用法。"
+      }
+      println("输入错误（\{reason}），\{advice}")
     } else if status == 4 && code is Some(reason) {
       println(
         "导出失败（\{reason}），请检查目标目录与同名文件。",

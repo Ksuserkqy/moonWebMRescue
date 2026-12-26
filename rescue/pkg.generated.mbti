@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn inspect_filenames(Array[String]) -> Result[NumberedFiles, String]
+
 pub fn parse_manifest(String) -> Result[Manifest, String]
 
 pub fn recover(Array[Bytes], base? : Int32, keep_prefix? : Bool) -> Recovery
@@ -83,6 +85,15 @@ pub struct Manifest {
 pub fn Manifest::filename(Self, Int32) -> String?
 pub fn Manifest::recover(Self, Array[Bytes], observed? : Array[String]?, keep_prefix? : Bool) -> Result[Recovery, String]
 pub fn Manifest::with_sha256(Self, Array[String]) -> Result[Self, String]
+
+#derive(@json.ToJson)
+pub struct NumberedFiles {
+  pattern : String
+  lowest : Int32
+  highest : Int32
+  files : Int32
+}
+pub fn NumberedFiles::manifest(Self, Int32, Int32) -> Result[Manifest, String]
 
 pub struct OutputParts {
   header : BytesView
