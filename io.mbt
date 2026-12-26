@@ -108,7 +108,7 @@ fn read_capture(input : Input) -> Result[Capture, String] {
 extern "js" fn write_outputs(
   dir : String,
   count : Int32,
-  produce : (Int32) -> Bytes,
+  produce : (Int32, (Bytes, Int32, Int32) -> Unit) -> Unit,
 ) -> String =
   #| (dir, count, produce) => {
   #|   const fs = process.getBuiltinModule("fs");
@@ -124,7 +124,9 @@ extern "js" fn write_outputs(
   #|       const fd = fs.openSync(name, "wx", 0o600);
   #|       try {
   #|         created.push([name, fs.fstatSync(fd)]);
-  #|         fs.writeFileSync(fd, produce(i));
+  #|         produce(i, (bytes, offset, size) => {
+  #|           fs.writeFileSync(fd, bytes.subarray(offset, offset + size));
+  #|         });
   #|       } finally {
   #|         fs.closeSync(fd);
   #|       }

@@ -146,7 +146,7 @@ async function download(i, target) {
   target.disabled = true;
   try {
     const result = await request("output", i);
-    if (version === generation) saveFile(new Blob([result.bytes], {type: "video/webm"}), filename(i));
+    if (version === generation) saveFile(result.file, filename(i));
   } catch {
     if (version === generation) notify("无法生成下载文件，请重新打开录屏。");
   } finally { target.disabled = false; }
@@ -296,7 +296,7 @@ async function select(i, play) {
   try {
     const result = await request("output", i);
     if (generation !== version || selection !== i) return;
-    currentUrl = URL.createObjectURL(new Blob([result.bytes], {type:"video/webm"}));
+    currentUrl = URL.createObjectURL(result.file);
     $("seek").min = s.start_ms;
     $("seek").max = s.last_ms;
     $("end").textContent = time(s.last_ms);

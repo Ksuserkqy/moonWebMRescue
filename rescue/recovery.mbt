@@ -81,13 +81,29 @@ pub struct Recovery {
 }
 
 ///|
+/// Write header, then media, using only each view's byte range. Holding a
+/// view keeps its backing bytes alive. Neither view depends on report arrays.
+pub struct OutputParts {
+  header : BytesView
+  media : BytesView
+}
+
+///|
+/// Borrow one validated output without allocating a contiguous file.
+pub fn Recovery::output_parts(self : Recovery, index : Int32) -> OutputParts? {
+  guard self.media.get(index) is Some(span) else { return None }
+  Some({ header: self.init[:], media: span.run.data[span.start:span.end], })
+}
+
+///|
 /// Materialize a zero-based output on request. Never writes to the filesystem.
 pub fn Recovery::output(self : Recovery, index : Int32) -> Bytes? {
-  guard self.media.get(index) is Some(span) else { return None }
-  let data = span.run.data[span.start:span.end]
-  let out = @buffer.Buffer(capacity=self.init.length() + data.length())
-  out.write_bytesview(self.init[:])
-  out.write_bytesview(data)
+  guard self.output_parts(index) is Some(parts) else { return None }
+  let out = @buffer.Buffer(
+    capacity=parts.header.length() + parts.media.length(),
+  )
+  out.write_bytesview(parts.header)
+  out.write_bytesview(parts.media)
   Some(out.to_bytes())
 }
 

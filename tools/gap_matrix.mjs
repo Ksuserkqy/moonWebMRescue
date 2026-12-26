@@ -44,7 +44,7 @@ function check(mask, missing, slots, counts) {
   const {report} = JSON.parse(webmRescue.inspect(slots, keepPrefix, []));
   assert.deepEqual(report.missing, missing);
   assert.equal(report.segments.length, want.length);
-  assert.equal(webmRescue.materialize(want.length).length, 0);
+  assert.equal(webmRescue.output(want.length, () => assert.fail("out of bounds")), false);
   assert.equal(report.keep_prefix, keepPrefix);
   if (!missing.includes(0)) {
     assert.deepEqual(report.gaps.flatMap(g => g.missing), missing);
@@ -68,6 +68,12 @@ function check(mask, missing, slots, counts) {
     assert.equal(segment.clusters.length, span.clusters.length);
     assert.equal(segment.start_ms, span.clusters[0].packets[0][1]);
     assert.equal(segment.last_ms, span.clusters.at(-1).packets.at(-1)[1]);
+    const parts = [];
+    assert.equal(webmRescue.output(i, (raw, offset, size) => {
+      parts.push(raw.subarray(offset, offset + size));
+    }), true);
+    assert.equal(parts.length, 2);
+    assert.equal(parts[1].length, span.end - span.start);
     assert.equal(webmRescue.begin(i), true);
     let frames = 0;
     for (const [j, cluster] of segment.clusters.entries()) {

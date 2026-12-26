@@ -55,6 +55,7 @@ moon run . -- --manifest private/capture.json --export --out-dir private/result
 | 实验 | 验收证据 |
 | --- | --- |
 | [原始五秒样例](docs/validation.md) | 20 个保留帧的时间与压缩数据一致，缺口内 5 个查询均无命中 |
+| [导出占用](docs/validation.md#单文件导出内存) | 本机 1,200 帧单文件实验中，Node 峰值内存中位数从 199.5 MiB 降到 102.0 MiB，导出报告和视频一致 |
 | [跨簇预测帧](docs/validation.md#跨簇预测帧) | 6 秒录屏含 12 个簇、3 个关键帧，完整保留 60 帧。逐簇移除后只从独立关键帧恢复，13 组共核对 630 帧及解码图像 |
 | [52 个单缺片场景](docs/measurements.md) | 前缀模式有 3,413 个匹配包，未发现不匹配。FFmpeg 9.0.2 直接拼接封装有 3,477 个匹配包和 105 个不匹配包 |
 | [16 个分片的全部组合](docs/multiple-gaps.md) | 65,536 个组合分别运行两种策略，累计 1,630,208 次编码包检查全部匹配 |

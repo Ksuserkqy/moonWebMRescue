@@ -177,7 +177,12 @@ fn main {
   }
   if opts.output is Some(dir) {
     let exported = plan.report.segments.length()
-    let code = write_outputs(dir, exported, i => plan.output(i).unwrap())
+    let code = write_outputs(dir, exported, fn(i, emit) {
+      let parts = plan.output_parts(i).unwrap()
+      for view in [parts.header, parts.media] {
+        emit(view.data(), view.start_offset(), view.length())
+      }
+    })
     if code != "" {
       return respond(json, 4, Some(code), report~, trace~)
     }
