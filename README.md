@@ -41,3 +41,7 @@ python3 tools/compare.py
 [io.mbt](io.mbt) 按序号分组并保留缺口。[clusters.mbt](clusters.mbt) 解析有限长度的 EBML 元素，检查时间码、SimpleBlock 边界、关键帧标记及 VP8 帧头。[main.mbt](main.mbt) 输出统计并按需导出。[测试](clusters_wbtest.mbt) 覆盖缺片、跨文件标记和伪起始标记。
 
 当前仅支持样例使用的毫秒时间码、已知长度 Cluster、单帧 SimpleBlock 和单路 VP8 视频。暂不处理音轨、通用 WebM 布局或索引重建。下一步将验证真实浏览器录制、尾部截断和关键帧依赖。可参考 [W3C 录制规范](https://www.w3.org/TR/mediastream-recording/)及 [WebM 容器指南](https://www.webmproject.org/docs/container/)。
+
+## 许可证
+
+本项目采用 [MIT 许可证](LICENSE)。
