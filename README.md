@@ -57,6 +57,14 @@ moon build --target js --release
 node --test tools/cli.test.mjs
 ```
 
+## 一键验收
+
+```sh
+python3 tools/verify.py
+```
+
+需要 MoonBit、Node.js 24、Python 3、C 编译器、FFmpeg（含 libvpx）和 ffprobe。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、20 帧基准对照及 37 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。
+
 ## 导出并复核
 
 ```sh
