@@ -31,7 +31,7 @@ const issues = {
   input_too_large: "清单所列分片的总大小超过 256 MiB。",
   missing_header: "录制头随首片丢失，无法验证轨道。请恢复首片或选择其他编号。",
   invalid_ebml: "缺少有效 WebM 录制头。请选择从录制开头保存的文件。",
-  unsupported_tracks: "需要单路 VP8 视频。请检查是否包含音轨或其他编码。",
+  unsupported_tracks: "需要单路 VP8 视频，可选受支持的 Chrome Opus 音轨。",
   invalid_info: "录制信息无效，或时间单位不是毫秒。",
   no_keyframe: "没有找到能从关键帧独立起播的完整视频簇。",
   truncated_live_cluster: "流式视频簇被截断",
@@ -39,6 +39,10 @@ const issues = {
   truncated_cluster: "视频簇被截断",
   unconfirmed_end: "无法确认簇的结束位置",
   unframed_bytes: "有效起点之前的残余字节",
+  invalid_opus: "Opus 包不完整或不符合支持的分帧格式",
+  audio_discontinuity: "音频包时间不连续",
+  av_skew: "两条轨道的时间间距过大",
+  insufficient_av_warmup: "缺少足够的连续音视频用于起播",
   invalid_alpha_block: "透明度附加块校验失败",
   invalid_vp8: "VP8 帧头异常",
   invalid_timestamp: "时间戳异常",
@@ -211,14 +215,16 @@ function timeline() {
 function render() {
   const {video: track, segments, gaps} = report;
   const total = segments.reduce((sum, s) => sum + s.frames, 0);
-  const metadata = track ? "VP8  ·  " + track.width + " × " + track.height : "WebM";
+  const codec = report.audio ? "VP8 + Opus" : "VP8";
+  const metadata = track ? codec + "  ·  " + track.width + " × " + track.height : "WebM";
   $("meta").textContent = (sample ? "Chrome MediaRecorder  ·  " : "") + metadata;
   $("summary").textContent = segments.length ?
     segments.length + " 个独立片段，共保留 " + total + " 帧" : "没有可导出的片段";
   const extra = segments.reduce((n, s) => n + s.clusters.reduce((sum, c) =>
     sum + (c.boundary === "prefix" ? c.frames : 0), 0), 0);
   $("benefit").textContent = report.keep_prefix ? (extra ? "多保留 " + extra + " 帧" : "无新增帧") : "";
-  $("prefix").disabled = false;
+  $("prefix").disabled = Boolean(report.audio);
+  if (report.audio) $("benefit").textContent = "双轨仅保留完整簇";
   $("validation").replaceChildren(icon("info"), report.integrity ?
     "已核对分片摘要和结构，未逐帧验证解码" : "仅校验结构，未逐帧验证解码");
   $("segments").replaceChildren();
@@ -345,7 +351,7 @@ $("guide").onclick = () => {
   for (const text of [
     "示例来自 Chrome 对原创帆船动画的录制。默认移除第 7 号分片。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
-    "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。视频须为单路 VP8，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
+    "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
     "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
     "每段单独下载，保留原始视频簇。结构校验不能证明每一帧都能解码。请使用项目的 FFmpeg 对照命令独立复核。",
   ]) area.append(el("p", "", text));
@@ -476,7 +482,7 @@ $("import").onclick = () => {
   if ("webkitdirectory" in $("folderInput")) {
     option("folderInput", "open", "选择分片文件夹", "按 capture.json 中的清单读取分片，标出缺失编号。");
   }
-  area.append(el("p", "", "仅支持单路 VP8 视频，最大 256 MiB。选取文件夹时，浏览器会列出目录内文件，页面只读取清单和对应分片的内容。所有数据留在本机。"));
+  area.append(el("p", "", "支持单路 VP8 或特定 Chrome VP8 + Opus 录制，最大 256 MiB。选取文件夹时，浏览器会列出目录内文件，页面只读取清单和对应分片的内容。所有数据留在本机。"));
 };
 $("folderInput").onchange = () => {
   const files = Array.from($("folderInput").files);

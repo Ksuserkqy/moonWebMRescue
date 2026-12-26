@@ -29,8 +29,22 @@ fn explain(report : @rescue.Report) -> Unit {
     println("无法导出（\{reason}）")
     return
   }
+  if report.audio is Some(track) {
+    println(
+      "音轨 \{track.track} 为 Opus，\{track.sample_rate} Hz，\{track.channels} 声道。",
+    )
+    if report.keep_prefix {
+      println("双轨录制仅保留完整簇。")
+    }
+  }
   for i, segment in report.segments {
     for group in segment.clusters {
+      if report.audio is Some(_) {
+        println(
+          "  簇从 \{group.start_ms} 毫秒开始，视频 \{group.frames} 帧，音频 \{group.audio_packets} 包",
+        )
+        continue
+      }
       let label = if group.boundary == "prefix" {
         "截断簇的完整前缀"
       } else {
@@ -38,6 +52,11 @@ fn explain(report : @rescue.Report) -> Unit {
       }
       println(
         "  \{label}从 \{group.start_ms} 毫秒开始，有 \{group.frames} 帧",
+      )
+    }
+    if segment.audio is Some(audio) {
+      println(
+        "  音频 \{audio.packets} 包，从 \{audio.start_ms} ms 到 \{audio.last_ms} ms，预热至 \{audio.warmup_until_ms} ms",
       )
     }
     let s = segment.source

@@ -55,7 +55,9 @@ pub fn parse_manifest(text : String) -> Result[Manifest, String] {
     return Err("invalid_path")
   }
   let mime = m.mime.to_lower().replace_all(old=" ", new="")
-  guard mime == "video/webm" || mime == "video/webm;codecs=vp8" else {
+  guard mime == "video/webm" ||
+    mime == "video/webm;codecs=vp8" ||
+    mime == "video/webm;codecs=vp8,opus" else {
     return Err("unsupported_mime")
   }
   if m.sha256 is Some(values) {

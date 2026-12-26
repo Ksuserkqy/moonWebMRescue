@@ -10,6 +10,9 @@ priv struct Group {
   frames : Int32
   boundary : String
   alpha : Bool
+  progress : AVProgress?
+  audio_packets : Int32
+  starts_with_keyframe : Bool
 }
 
 ///|
@@ -113,7 +116,18 @@ fn parse_group(
     p = item.end
   }
   guard frames > 0 else { return reject("empty_cluster") }
-  Ok({ start, end, ms, last_ms, frames, boundary, alpha, })
+  Ok({
+    start,
+    end,
+    ms,
+    last_ms,
+    frames,
+    boundary,
+    alpha,
+    progress: None,
+    audio_packets: 0,
+    starts_with_keyframe: true,
+  })
 }
 
 ///|
@@ -187,6 +201,8 @@ fn candidate(
   b : Bytes,
   pos : Int32,
   video : Video,
+  audio : Audio?,
+  progress : AVProgress?,
   previous : Int32,
   anchored : Bool,
   at_eof : Bool,
@@ -197,7 +213,14 @@ fn candidate(
     return (pos + 1, Err({ reason: "invalid_size", ms: None, }))
   }
   let bounds = match size.value {
-    None => live_end(b, size.payload, at_eof, anchored && keep_prefix, budget)
+    None =>
+      live_end(
+        b,
+        size.payload,
+        at_eof,
+        anchored && keep_prefix && audio is None,
+        budget,
+      )
     Some(_) =>
       match size.end(b.length()) {
         Some(end) => Ok((end, "size"))
@@ -211,16 +234,23 @@ fn candidate(
       return (if anchored { b.length() } else { pos + 1 }, Err({ reason, ms, }))
     }
   }
-  let result = parse_group(
-    b,
-    pos,
-    size.payload,
-    end,
-    video,
-    previous,
-    boundary,
-    budget,
-  )
+  let result = match audio {
+    None =>
+      parse_group(b, pos, size.payload, end, video, previous, boundary, budget)
+    Some(track) =>
+      parse_av_group(
+        b,
+        pos,
+        size.payload,
+        end,
+        video,
+        track,
+        previous,
+        progress,
+        boundary,
+        budget,
+      )
+  }
   let next = if boundary == "prefix" {
     b.length()
   } else if anchored || result is Ok(_) {
