@@ -16,8 +16,8 @@ python3 tools/verify.py
 
 | 环节 | 当前固定输入的结果 |
 | --- | --- |
-| MoonBit 格式检查、静态检查与测试 | JS 全量 46 项，Native、Wasm 和 Wasm GC 各 43 项纯库与示例测试 |
-| Node.js 集成测试 | 7 项 CLI 测试与 2 项浏览器音频时钟测试 |
+| MoonBit 格式检查、静态检查与测试 | JS 全量 47 项，Native、Wasm 和 Wasm GC 各 44 项纯库与示例测试 |
+| Node.js 集成测试 | 8 项 CLI 测试与 2 项浏览器音频时钟测试 |
 | 独立 Opus 包检查 | 3,098 组包布局与系统 libopus 对照 |
 | 五秒样例 | 25 个原始时间点中 20 帧来源与摘要一致，缺口内 5 帧均无命中。另测隐藏帧 |
 | Chrome 固定录制 | 54 组单视频轨输入、21 组双轨输入、22 组双轨重新分片输入 |
@@ -92,6 +92,22 @@ python3 tools/av_check.py
 要验证另一份完整合成录制，可使用 `python3 tools/av_check.py _build/new-av`。详见[重新录制与验收](audio.md)。
 
 该模式仅支持[实测布局与同步约束](audio.md)。每段的首个视频帧必须是关键帧。连续簇可以只含音频，也可以从依赖先前画面的帧开始。断点后清空两路历史，重新找起点。双轨只保留完整簇，`--keep-prefix` 不放宽此限制。
+
+## 单文件导出内存
+
+可选实验会在临时目录生成一份 40 秒 720p VP8 测试视频。需要 FFmpeg、ffprobe、Python 3 和 Node.js 24。仅跑当前版本时省略 `--baseline`。对照命令用 Git 取出优化前的源代码并在新临时目录构建，工作区不会切换版本。
+
+```sh
+moon build --target js --release
+old=$(mktemp -d)
+git archive 3d183ff | tar -xf - -C "$old"
+(cd "$old" && moon build --target js --release)
+python3 tools/export_bench.py --baseline "$old/_build/js/release/build/webmrescue.js"
+```
+
+[测量脚本](../tools/export_bench.py)在同一次实验内复用生成的 1,200 帧视频，交替启动两个版本，每版 5 个独立进程。对照完整 JSON 与输出视频的 SHA-256，用 ffprobe 逐包比较原始时间和编码数据，再用 libvpx 解码。只统计 Node 进程的 `process.resourceUsage().maxRSS`，不含生成素材和验证的开销。
+
+在 macOS arm64、Node 24.18.0 和 FFmpeg 9.0.2 上，输入 48,923,250 字节，峰值中位数从 199.5 MiB 降至 102.0 MiB，降低 48.9%。不同平台、编码器、内存分配和分片布局会影响读数，CI 不设内存阈值。改进来自[分两次写出](library.md#分两次写出视频)。输入仍在内存中分析，相邻分片需要合并，浏览器创建 Blob 也有独立开销。
 
 ## 跨簇预测帧
 

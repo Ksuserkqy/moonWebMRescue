@@ -65,6 +65,31 @@ test("a conflict on the second output preserves both the first slot and existing
   assert.equal(readFileSync(join(dir, "recovered-2.webm"), "utf8"), "old");
 });
 
+test("a media write failure rolls back this batch, including the partial header", t => {
+  const dir = sandbox(t);
+  mkdirSync(join(dir, "out"));
+  writeFileSync(join(dir, "out/keep.txt"), "existing");
+  // The CLI writes header, media, header, media. Only affect this child.
+  writeFileSync(join(dir, "fail.cjs"), `
+    const fs = require("node:fs");
+    const write = fs.writeFileSync;
+    let calls = 0;
+    fs.writeFileSync = (fd, ...args) => {
+      if (typeof fd === "number" && ++calls === 4) throw new Error("disk full");
+      return write(fd, ...args);
+    };
+  `);
+  const result = spawnSync(process.execPath,
+    ["--require", "./fail.cjs", cli, "--json", ...manifest, "--export", "--out-dir", "out"],
+    {cwd: dir, encoding: "utf8"});
+  assert.equal(result.status, 4, result.stderr || result.stdout);
+  const data = JSON.parse(result.stdout);
+  assert.equal(data.exported, 0);
+  assert.equal(data.error, "write_failed");
+  assert.deepEqual(readdirSync(join(dir, "out")), ["keep.txt"]);
+  assert.equal(readFileSync(join(dir, "out/keep.txt"), "utf8"), "existing");
+});
+
 test("invalid or incomplete input cannot trigger any export", t => {
   const dir = sandbox(t);
   writeFileSync(join(dir, "parts/cam-41.part"), "");

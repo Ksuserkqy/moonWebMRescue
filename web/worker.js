@@ -68,9 +68,14 @@ self.onmessage = async ({ data }) => {
       report = result.report;
       self.postMessage({ id, ...result });
     } else if (action === "output") {
-      const bytes = webmRescue.materialize(index);
-      if (!bytes.length) throw new Error("Unavailable output");
-      self.postMessage({ id, bytes }, [bytes.buffer]);
+      // Blob snapshots the two views. Never transfer a backing buffer: it
+      // can contain discarded bytes or other segments still in use.
+      const parts = [];
+      const ok = webmRescue.output(index, (raw, offset, size) => {
+        parts.push(raw.subarray(offset, offset + size));
+      });
+      if (!ok) throw new Error("Unavailable output");
+      self.postMessage({ id, file: new Blob(parts, {type: "video/webm"}) });
     }
   } catch {
     self.postMessage({ id, failed: true });

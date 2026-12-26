@@ -4,12 +4,12 @@
 extern "js" fn register(
   manifest : (String) -> String,
   inspect : (FixedArray[Bytes], Bool, FixedArray[String]) -> String,
-  materialize : (Int32) -> Bytes,
+  output : (Int32, (Bytes, Int32, Int32) -> Unit) -> Bool,
   trace : (Int32) -> String,
   begin : (Int32) -> Bool,
   next : ((String, Int32, Bool, Bytes, Int32, Int32) -> Unit) -> Bool,
 ) -> Unit =
-  #| (manifest, inspect, materialize, trace, begin, next) => { globalThis.webmRescue = { manifest, inspect, materialize, trace, begin, next }; }
+  #| (manifest, inspect, output, trace, begin, next) => { globalThis.webmRescue = { manifest, inspect, output, trace, begin, next }; }
 
 ///|
 fn failure(code : String) -> String {
@@ -61,11 +61,14 @@ fn main {
       let result : Json = { "report": @json.to_json(plan.report) }
       result.stringify()
     },
-    fn(i) {
-      guard current is Some(plan) && plan.output(i) is Some(bytes) else {
-        return b""
+    fn(i, emit) {
+      guard current is Some(plan) && plan.output_parts(i) is Some(parts) else {
+        return false
       }
-      bytes
+      for view in [parts.header, parts.media] {
+        emit(view.data(), view.start_offset(), view.length())
+      }
+      true
     },
     fn(ms) {
       current

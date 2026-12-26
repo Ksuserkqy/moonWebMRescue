@@ -24,6 +24,10 @@ fn check_plan(chunks : Array[Bytes]) -> Unit raise {
   for index, s in r.segments {
     let media = replay(chunks, s.source)
     let output = plan.output(index).unwrap()
+    let parts = plan.output_parts(index).unwrap()
+    assert_true(parts.media.equal_to_bytes(media))
+    assert_true(output[:].has_prefix(parts.header))
+    assert_eq(output.length(), parts.header.length() + parts.media.length())
     assert_true(output[:].has_suffix(media[:]))
     let bytes = @buffer.Buffer()
     let mut count = 0
@@ -157,4 +161,21 @@ test "isolate mismatches before parsing without reporting them as missing" {
   assert_true(
     manifest.recover(slots, observed=Some(actual)) is Err("invalid_observation"),
   )
+}
+
+///|
+test "borrow only validated output ranges, independent of report edits" {
+  let left = cluster(0)
+  let right = cluster(9)
+  let raw = head + left + b"\x00\xff" + right + b"\x00"
+  let plan = recover([raw])
+  assert_eq(plan.report.segments.length(), 2)
+  plan.report.segments.clear()
+  assert_true(plan.output_parts(-1) is None && plan.output_parts(2) is None)
+  for i, bytes in [left, right] {
+    let parts = plan.output_parts(i).unwrap()
+    assert_true(parts.media.data() == raw)
+    assert_true(parts.media.equal_to_bytes(bytes))
+    assert_true(plan.output(i) == Some(parts.header.to_owned() + bytes))
+  }
 }
