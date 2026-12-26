@@ -33,6 +33,8 @@ test "VP8 BlockGroup requires alpha declaration and paired random access" {
       pair(key, b""),
       pair(key, delta[6:].to_owned()),
       pair(delta, key[6:].to_owned()),
+      pair(replace(key, 6, 0x20), key[6:].to_owned()),
+      pair(key, replace(key, 6, 0x20)[6:].to_owned()),
       pair(key, replace(key, 13, 1)[6:].to_owned()),
       independent + delta,
       key + predicted,

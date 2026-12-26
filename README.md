@@ -235,11 +235,15 @@ python3 tools/opus_check.py
 
 这项测试发现首个 Cluster 标记只剩 1–3 字节时，原逻辑会误判整个录制头失效。现在完整校验 Info 和 Tracks 后可丢弃这段残余，在下一段连续数据内独立寻找有效关键帧。
 
+[验收脚本](tools/verify.py)还在临时副本中清除第 3 秒关键帧的显示位。ffprobe 能读到 10 个包，却只解出 9 幅画面。分别改变 VP8 和容器的可见性标志后，恢复结果都从 4,000 ms 的下一组关键帧重新开始，后 5 帧的时间戳和载荷仍与原片相同。查询 3,000 ms 无结果。
+
 ## 实现与限制
 
 [io.mbt](io.mbt) 读取清单或单文件，[main.mbt](main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、单路 VP8 轨道及尺寸。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
 
 支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock 或上述透明 BlockGroup、一路 VP8 视频及可选的受限 Opus 音轨。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。默认在缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`；文件末尾无法证明原录制是否还有更多内容。单视频轨每簇首块须为零偏移关键帧，同一轨的块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。音频限上述 Chrome Opus 布局，不处理其他音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
+
+当前要求每个视频块对应一幅要显示的画面。检测到 [VP8 的 `show_frame=0`](https://www.rfc-editor.org/rfc/rfc6386.html#section-19.1) 或 [SimpleBlock 的 Invisible 标志](https://www.rfc-editor.org/rfc/rfc9559.html#section-10.2) 时，报告 `unsupported_invisible` 并跳过相应视频簇。隐藏帧可能被后续画面引用，不能只删除这一帧。单轨、透明度与双轨共用此限制。
 
 实现参考 [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html)（EBML）、[RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html)（Matroska）、[RFC 6386](https://www.rfc-editor.org/rfc/rfc6386.html)（VP8）、[W3C 录制规范](https://www.w3.org/TR/mediastream-recording/)和 [WebM 容器指南](https://www.webmproject.org/docs/container/)。
 

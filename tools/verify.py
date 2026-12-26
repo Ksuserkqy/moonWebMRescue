@@ -4,6 +4,7 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,55 @@ def verify_frame_sources():
         assert len(raw) == span["bytes"]
         assert "SHA256:" + sha256(raw).hexdigest() == digest
     print("PASS  Frame source replay · 20 original payloads · 5 gap queries", flush=True)
+
+
+def verify_visible_frames(directory):
+    """A real VP8 key packet can decode without producing a picture."""
+    def counts(path):
+        raw = subprocess.check_output([
+            "ffprobe", "-v", "error", "-select_streams", "v:0", "-count_frames",
+            "-count_packets", "-show_entries", "stream=nb_read_frames,nb_read_packets",
+            "-of", "json", str(path),
+        ])
+        video = json.loads(raw)["streams"][0]
+        return int(video["nb_read_packets"]), int(video["nb_read_frames"])
+
+    source = ROOT / "fixtures"
+    # Work on copies of the observed slots. The gap at 002 remains.
+    trial = directory / "visibility"
+    (trial / "chunks").mkdir(parents=True)
+    for n in [0, 1, 3, 4]:
+        shutil.copyfile(source / f"chunks/{n:03}.bin", trial / f"chunks/{n:03}.bin")
+    manifest = trial / "capture.json"
+    shutil.copyfile(source / "capture.json", manifest)
+    part = trial / "chunks/004.bin"
+    slot = part.read_bytes()
+    assert slot[14:16] == b"\x80\x90"
+    original = directory / "recovered-2.webm"
+    assert counts(original) == (10, 10)
+    movie = bytearray(original.read_bytes())
+    # Isolate the display flag in a decodable control, without using this
+    # control as input to the recovery algorithm.
+    assert movie.count(slot[15:4193]) == 1
+    movie[movie.index(slot[15:4193])] ^= 0x10
+    hidden = trial / "hidden.webm"
+    hidden.write_bytes(movie)
+    assert counts(hidden) == (10, 9)
+    for index, mask in [(15, 0x10), (14, 0x08)]:
+        data = bytearray(slot)
+        data[index] ^= mask
+        part.write_bytes(data)
+        dest = trial / str(index)
+        raw = run("node", CLI, "--manifest", manifest, "--trace-ms", "3000",
+                  "--json", "--export", "--out-dir", dest, stdout=subprocess.PIPE)
+        result = json.loads(raw.stdout)
+        report = result["report"]
+        assert [(s["start_ms"], s["frames"]) for s in report["segments"]] == [(0, 10), (4000, 5)]
+        assert result["trace"]["frame"] is None
+        assert any(d["reason"] == "unsupported_invisible" for d in report["gaps"][0]["discarded"])
+        assert counts(dest / "recovered-2.webm") == (5, 5)
+        assert packets(dest / "recovered-2.webm") == packets(original)[5:]
+    print("PASS  Invisible VP8 · 10 packets / 9 pictures · restart at 4000 ms", flush=True)
 
 
 def verify_shifted_av_boundaries():
@@ -97,6 +147,7 @@ def main():
         assert [s["frames"] for s in report["segments"]] == [10, 10]
         assert [(g["start_ms"], g["resume_ms"]) for g in report["gaps"]] == [(2000, 3000)]
         compare(Path(tmp))
+        verify_visible_frames(Path(tmp))
     verify_frame_sources()
     # Includes the complete Chrome loss matrix and independent FFmpeg baselines.
     run(sys.executable, "tools/evaluate.py")

@@ -197,12 +197,12 @@ fn parse_av_group(
     }
     let pts = ms + offset
     if track == video.track {
-      let key = flags == 128
-      guard key || flags == 0 else { return reject("unsupported_flags") }
+      let key = (flags & 128) != 0
+      guard (flags & 0x77) == 0 else { return reject("unsupported_flags") }
       guard first_video >= 0 || key else { return reject("no_keyframe") }
       guard pts > last_video else { return reject("invalid_timestamp") }
-      guard vp8(b, a + 4, block.end, key, video) else {
-        return reject("invalid_vp8")
+      if vp8_issue(b, a + 4, block.end, key, video, flags) is Some(reason) {
+        return reject(reason)
       }
       if frames == 0 {
         starts_with_keyframe = key

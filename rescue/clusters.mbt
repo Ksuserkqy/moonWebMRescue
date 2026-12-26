@@ -24,21 +24,39 @@ priv struct Rejection {
 ///|
 /// Read the uncompressed frame tag, not the compressed bitstream. The first
 /// partition must fit after the 3-byte tag (+ 7 bytes on a keyframe).
-fn vp8(b : Bytes, p : Int32, end : Int32, key : Bool, video : Video) -> Bool {
+/// Frame lookup and decoder counts assume one displayed picture per block.
+/// Never drop a hidden reference picture while keeping its dependents.
+fn vp8_issue(
+  b : Bytes,
+  p : Int32,
+  end : Int32,
+  key : Bool,
+  video : Video,
+  flags : Int32,
+  invalid~ : String = "invalid_vp8",
+) -> String? {
   let header = if key { 10 } else { 3 }
-  guard end - p > header else { return false }
+  guard end - p > header else { return Some(invalid) }
   let tag = b[p].to_int() | (b[p + 1].to_int() << 8) | (b[p + 2].to_int() << 16)
   let partition = tag >> 5
   guard ((tag & 1) == 0) == key &&
     (tag & 8) == 0 &&
     partition > 0 &&
     partition < end - p - header else {
-    return false
+    return Some(invalid)
   }
-  guard key else { return true }
-  b[p + 3:p + 6].equal_to_bytes(b"\x9d\x01\x2a") &&
-  (b[p + 6].to_int() | ((b[p + 7].to_int() & 63) << 8)) == video.width &&
-  (b[p + 8].to_int() | ((b[p + 9].to_int() & 63) << 8)) == video.height
+  // Matroska Invisible and VP8 show_frame are independent signals.
+  if (flags & 0x08) != 0 || (tag & 0x10) == 0 {
+    return Some("unsupported_invisible")
+  }
+  if key {
+    guard b[p + 3:p + 6].equal_to_bytes(b"\x9d\x01\x2a") &&
+      (b[p + 6].to_int() | ((b[p + 7].to_int() & 63) << 8)) == video.width &&
+      (b[p + 8].to_int() | ((b[p + 9].to_int() & 63) << 8)) == video.height else {
+      return Some(invalid)
+    }
+  }
+  None
 }
 
 ///|
@@ -87,6 +105,19 @@ fn parse_group(
         guard alpha_block(b, item, video, last_ms) is Some(pair) else {
           return reject("invalid_alpha_block")
         }
+        let plane = pair.2
+        if vp8_issue(
+            b,
+            plane.payload,
+            plane.end,
+            pair.1,
+            video,
+            0,
+            invalid="invalid_alpha_block",
+          )
+          is Some(reason) {
+          return reject(reason)
+        }
         (pair.0, pair.1)
       }
       _ => return reject("invalid_block")
@@ -98,7 +129,9 @@ fn parse_group(
     let offset = b[a + 1].to_int() * 256 + b[a + 2].to_int()
     let flags = b[a + 3].to_int()
     let key = if alpha { group_key } else { (flags & 128) != 0 }
-    guard (flags & 0x76) == 0 && (!alpha || flags == 0) else {
+    // Check Invisible together with the VP8 tag. Only SimpleBlock has
+    // separate key and discardable bits.
+    guard (flags & (if alpha { 0xf7 } else { 0x76 })) == 0 else {
       return reject("unsupported_flags")
     }
     guard frames != 0 || (offset == 0 && key) else {
@@ -108,8 +141,8 @@ fn parse_group(
     guard offset < 32768 && offset <= 0x7fffffff - ms && ms + offset > last_ms else {
       return reject("invalid_timestamp")
     }
-    guard vp8(b, a + 4, block.end, key, video) else {
-      return reject("invalid_vp8")
+    if vp8_issue(b, a + 4, block.end, key, video, flags) is Some(reason) {
+      return reject(reason)
     }
     frames += 1
     last_ms = ms + offset

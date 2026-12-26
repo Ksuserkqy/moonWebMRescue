@@ -47,6 +47,7 @@ const issues = {
   insufficient_av_warmup: "缺少足够的连续音视频用于起播",
   invalid_alpha_block: "透明度附加块校验失败",
   invalid_vp8: "VP8 帧头异常",
+  unsupported_invisible: "含不显示的参考帧，已跳过整个视频簇",
   invalid_timestamp: "时间戳异常",
   invalid_track: "轨道号异常",
 };
