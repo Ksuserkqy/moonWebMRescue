@@ -1,6 +1,6 @@
 # WebMRescue
 
-[**打开演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [90 秒复现](docs/demo.md) · [使用指南](docs/usage.md) · [MoonBit API](docs/library.md) · [English](docs/quickstart.en.md)
+[**打开演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [Mooncakes](https://mooncakes.io/docs/Ksuserkqy/webmrescue) · [90 秒复现](docs/demo.md) · [使用指南](docs/usage.md) · [MoonBit API](docs/library.md) · [English](docs/quickstart.en.md)
 
 [![Verify](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) · [MIT](LICENSE)
 
@@ -28,6 +28,18 @@
 - **离线网页**　用新版 Chrome 打开 `-offline.html`，可切换帆船、双轨和透明度三个合成样例，无需启动服务器。
 - **命令行**　解压 `-cli.zip`，进入含有 `webmrescue.js` 的目录，用 Node.js 24 运行 `node webmrescue.js`。包内附[五秒缺片样例与操作说明](docs/cli.md)，无需安装 MoonBit。
 - **校验文件**　把 `SHA256SUMS.txt` 和两个下载文件放在同一目录，可用 `shasum -a 256 -c SHA256SUMS.txt` 核对。
+
+## 在 MoonBit 项目中安装
+
+在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
+
+```sh
+moon add Ksuserkqy/webmrescue@0.3.0
+```
+
+在调用方的 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/rescue"`。只检查 Opus 包时可单独导入 `"Ksuserkqy/webmrescue/opus"`。库没有第三方模块依赖，支持 JavaScript、Native、Wasm 和 Wasm GC。
+
+[可复制的最小程序](MOONCAKES.md)内含蓝色和橙色两帧 VP8。按 12、10 的顺序传入分片，确认原始范围为 10 到 12。程序应报告 11 号缺失，得到从 0 和 1000 毫秒开始的两段，1000 毫秒的画面来自 12 号。无需下载媒体或安装 FFmpeg。
 
 ## 从源码运行
 
@@ -87,7 +99,7 @@ python3 tools/verify.py
 python3 tools/gap_matrix.py --full
 ```
 
-第一条覆盖 JS、Native、Wasm、Wasm GC，验证 CLI、独立解码和 279 组缺片组合。[核心库覆盖率](docs/validation.md#核心库覆盖率)在每次 CI 的运行摘要中按文件列出。第二条穷举帆船样例。需另装 Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus。[验收说明](docs/validation.md)提供分步命令和浏览器复测方法。每个 PR 都会运行 [CI](.github/workflows/verify.yml)，仅主分支通过后发布演示。
+第一条覆盖 JS、Native、Wasm、Wasm GC，验证 CLI、独立解码和 279 组缺片组合。第二条穷举帆船样例。[核心库覆盖率](docs/validation.md#核心库覆盖率)在每次 CI 的运行摘要中按文件列出。需另装 Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus。[验收说明](docs/validation.md)提供分步命令和浏览器复测方法。每个 PR 都会运行 [CI](.github/workflows/verify.yml)，仅主分支通过后发布演示。
 
 ## 复用与边界
 
@@ -105,4 +117,4 @@ let first : Bytes? = plan.output(0)
 
 [版本记录](CHANGELOG.md) · [实现取舍与 AI 协作](docs/engineering.md) · [提交可复现问题](CONTRIBUTING.md) · [合成样例来源](fixtures/chrome/)
 
-本项目采用 [MIT 许可证](LICENSE)。离线页面的「开源许可」同时包含 MoonBit 核心库随附的许可和声明。
+本项目采用 [MIT 许可证](LICENSE)，可在 [OSI](https://opensource.org/license/mit) 查阅许可文本。容器与编码检查的[规范来源](docs/library.md)见库文档。命令行下载包和离线网页保留 MoonBit 核心库的 LICENSE 与 NOTICE。FFmpeg、ffprobe、libopus 用于生成合成输入或独立验收，发布包不附带这些工具。

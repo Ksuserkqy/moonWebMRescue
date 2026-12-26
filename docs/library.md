@@ -2,11 +2,20 @@
 
 [返回项目首页](../README.md) · [在线演示](https://ksuserkqy.github.io/moonWebMRescue/)
 
-以下命令均从仓库根目录运行。
+## 添加依赖
+
+在使用者的项目根目录执行 `moon add Ksuserkqy/webmrescue@0.3.0`，然后将所需包加入调用方的 `moon.pkg`。以下两个包可以分别使用。
+
+| 导入路径 | 适用场景 |
+| --- | --- |
+| `Ksuserkqy/webmrescue/rescue` | 从完整或部分录制字节切出视频段，查询逐帧来源，按需导出 |
+| `Ksuserkqy/webmrescue/opus` | 独立检查 OpusHead 和 Opus 包结构，读取采样数、声道标志和填充 |
+
+[Mooncakes](https://mooncakes.io/docs/Ksuserkqy/webmrescue) 分发纯库和测试。[最小程序](../MOONCAKES.md)可直接在新建应用中运行。下文的仓库示例命令请在 WebMRescue 源码根目录执行。
 
 ## 复用 MoonBit 恢复库
 
-在同一模块的 `moon.pkg` 中导入 `"Ksuserkqy/webmrescue/rescue"`。把每个序号放在一个槽位，缺片用空字节占位。分析不会写文件。
+导入 `rescue` 后，把每个序号放在一个槽位，缺片用空字节占位。分析不会写文件。
 
 ```mbt
 let plan = @rescue.recover(chunks, base=0, keep_prefix=false)

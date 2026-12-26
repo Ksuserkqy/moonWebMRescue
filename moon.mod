@@ -1,10 +1,10 @@
 name = "Ksuserkqy/webmrescue"
 
-version = "0.2.0"
+version = "0.3.0"
 
 license = "MIT"
 
-readme = "README.md"
+readme = "MOONCAKES.md"
 
 repository = "https://github.com/Ksuserkqy/moonWebMRescue"
 
