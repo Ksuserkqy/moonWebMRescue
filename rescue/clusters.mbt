@@ -5,6 +5,7 @@ priv struct Group {
   ms : Int32
   last_ms : Int32
   frames : Int32
+  boundary : String
 }
 
 ///|
@@ -51,6 +52,7 @@ fn parse_group(
   end : Int32,
   video : Video,
   previous : Int32,
+  boundary : String,
 ) -> Result[Group, Rejection] {
   guard cluster_time(b, payload, end) is Some((ms, first)) else {
     return Err({ reason: "invalid_timecode", ms: None, })
@@ -88,7 +90,36 @@ fn parse_group(
     p = block.end
   }
   guard frames > 0 else { return reject("empty_cluster") }
-  Ok({ start, end, ms, last_ms, frames, })
+  Ok({ start, end, ms, last_ms, frames, boundary, })
+}
+
+///|
+/// Walk child sizes for live WebM. Looking for the next four magic bytes
+/// directly would split a perfectly good compressed frame. A gap does not
+/// prove a Cluster ends, even when it falls exactly between two blocks.
+fn live_end(
+  b : Bytes,
+  payload : Int32,
+  at_eof : Bool,
+) -> Result[(Int32, String), String] {
+  let mut p = payload
+  while p < b.length() {
+    if b[p:].has_prefix(b"\x1f\x43\xb6\x75") {
+      return Ok((p, "next_cluster"))
+    }
+    guard element(b, p, b.length()) is Some(e) else {
+      return Err("truncated_live_cluster")
+    }
+    match e.id {
+      0x1c53bb6b | 0x1254c367 | 0x114d9b74 => return Ok((p, "metadata"))
+      _ => p = e.end
+    }
+  }
+  if at_eof {
+    Ok((p, "eof"))
+  } else {
+    Err("unconfirmed_end")
+  }
 }
 
 ///|
@@ -100,21 +131,26 @@ fn candidate(
   video : Video,
   previous : Int32,
   anchored : Bool,
+  at_eof : Bool,
 ) -> (Int32, Result[Group, Rejection]) {
-  guard read_size(b, pos + 4, b.length()) is Some(size) && size.value is Some(_) else {
+  guard read_size(b, pos + 4, b.length()) is Some(size) else {
     return (pos + 1, Err({ reason: "invalid_size", ms: None, }))
   }
-  guard size.end(b.length()) is Some(end) else {
-    let ms = cluster_time(b, size.payload, b.length()).map(t => t.0)
-    return (
-      if anchored {
-        b.length()
-      } else {
-        pos + 1
-      },
-      Err({ reason: "truncated_cluster", ms, }),
-    )
+  let bounds = match size.value {
+    None => live_end(b, size.payload, at_eof)
+    Some(_) =>
+      match size.end(b.length()) {
+        Some(end) => Ok((end, "size"))
+        None => Err("truncated_cluster")
+      }
   }
-  let result = parse_group(b, pos, size.payload, end, video, previous)
+  let (end, boundary) = match bounds {
+    Ok(span) => span
+    Err(reason) => {
+      let ms = cluster_time(b, size.payload, b.length()).map(t => t.0)
+      return (if anchored { b.length() } else { pos + 1 }, Err({ reason, ms, }))
+    }
+  }
+  let result = parse_group(b, pos, size.payload, end, video, previous, boundary)
   (if anchored || result is Ok(_) { end } else { pos + 1 }, result)
 }

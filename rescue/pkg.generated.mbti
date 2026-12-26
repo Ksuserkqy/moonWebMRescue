@@ -19,6 +19,7 @@ pub struct Cluster {
   start_ms : Int32
   last_ms : Int32
   frames : Int32
+  boundary : String
 }
 
 #derive(Eq, @json.ToJson)

@@ -18,6 +18,7 @@ pub struct Cluster {
   start_ms : Int32
   last_ms : Int32
   frames : Int32
+  boundary : String
 }
 
 ///|
@@ -161,7 +162,13 @@ fn Scan::finish_gap(self : Scan, resume_ms : Int32?) -> Unit {
 }
 
 ///|
-fn Scan::scan(self : Scan, run : Run, offset : Int32, video : Video) -> Unit {
+fn Scan::scan(
+  self : Scan,
+  run : Run,
+  offset : Int32,
+  video : Video,
+  at_eof : Bool,
+) -> Unit {
   let b = run.data
   let mut pos = offset
   let mut anchored = offset != 0
@@ -219,7 +226,14 @@ fn Scan::scan(self : Scan, run : Run, offset : Int32, video : Video) -> Unit {
       anchored = false
       continue
     }
-    let (next, result) = candidate(b, pos, video, self.previous, anchored)
+    let (next, result) = candidate(
+      b,
+      pos,
+      video,
+      self.previous,
+      anchored,
+      at_eof,
+    )
     match result {
       Ok(g) => {
         self.finish_gap(Some(g.ms))
@@ -231,6 +245,7 @@ fn Scan::scan(self : Scan, run : Run, offset : Int32, video : Video) -> Unit {
           start_ms: g.ms,
           last_ms: g.last_ms,
           frames: g.frames,
+          boundary: g.boundary,
         })
         frames += g.frames
         self.previous = g.last_ms
@@ -301,16 +316,16 @@ pub fn recover(chunks : Array[Bytes], base~ : Int32 = 0) -> Recovery {
     start_ms: None,
     previous: -1,
   }
-  scan.scan(first, header.end, header.video)
   let mut index = first.ends.length()
+  scan.scan(first, header.end, header.video, index == chunks.length())
   while index < chunks.length() {
     if chunks[index].is_empty() {
       scan.missing.push(base + index)
       index += 1
     } else {
       let run = join_run(chunks, index, base)
-      scan.scan(run, 0, header.video)
       index += run.ends.length()
+      scan.scan(run, 0, header.video, index == chunks.length())
     }
   }
   scan.finish_gap(None)

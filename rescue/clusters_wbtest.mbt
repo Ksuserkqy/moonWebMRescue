@@ -168,3 +168,53 @@ test "arbitrary runs leave missing time unknown and false candidates do not stal
   assert_eq(p.report.gaps[0].resume_ms, Some(5))
   assert_true(p.report.gaps[1].resume_ms is None)
 }
+
+///|
+fn live(ms : Byte) -> Bytes {
+  marker +
+  b"\x01\xff\xff\xff\xff\xff\xff\xff\xe7\x81" +
+  Bytes::make(1, ms) +
+  key +
+  delta
+}
+
+///|
+test "unknown Cluster ends at the next sibling or exact input EOF, never a gap" {
+  let p = recover([head + live(1) + live(4), b"", live(10)])
+  let r = p.report
+  assert_eq(r.segments.length(), 2)
+  assert_eq(r.segments[0].frames, 2)
+  assert_eq(r.segments[0].clusters[0].boundary, "next_cluster")
+  assert_eq(r.gaps[0].discarded[0].reason, "unconfirmed_end")
+  assert_eq(r.gaps[0].start_ms, Some(4))
+  assert_eq(r.gaps[0].resume_ms, Some(10))
+  assert_eq(r.segments[1].clusters[0].boundary, "eof")
+  assert_true(recover([head + live(0), b""]).output(0) is None)
+  let one = recover([head + marker + b"\xff\xe7\x81\x00" + key])
+  assert_eq(one.report.segments[0].frames, 1)
+}
+
+///|
+test "truncated child in a live Cluster rejects that Cluster, never trims its tail" {
+  for i in 1..<delta.length() {
+    let b = head + live(1) + live(4) + delta[:i].to_owned()
+    let r = recover([b]).report
+    assert_eq(r.segments[0].frames, 2)
+    assert_eq(r.gaps[0].discarded[0].reason, "truncated_live_cluster")
+    assert_true(r.gaps[0].resume_ms is None)
+  }
+  let oversized = b"\xa3\x01\xff\xff\xff\xff\xff\xff\xfe"
+  assert_true(recover([head + live(0) + oversized]).output(0) is None)
+}
+
+///|
+test "a nested marker in an opaque VP8 payload is not a live boundary" {
+  let inner = cluster(2)
+  let outer = replace(key, 1, (144 + inner.length()).to_byte()) + inner
+  let data = head + marker + b"\xff\xe7\x81\x00" + outer + live(5)
+  let r = recover([data]).report
+  assert_eq(r.segments.length(), 1)
+  assert_eq(r.segments[0].frames, 3)
+  assert_true(r.segments[0].clusters.map(c => c.start_ms) == [0, 5])
+  assert_true(r.gaps.is_empty())
+}
