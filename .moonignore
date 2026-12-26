@@ -1,0 +1,15 @@
+# The registry distributes the portable libraries only. This file takes
+# precedence over .gitignore. Keep the default closed for new directories.
+*
+!/moon.mod
+!/LICENSE
+!/MOONCAKES.md
+!/rescue/
+!/rescue/moon.pkg
+!/rescue/*.mbt
+!/rescue/pkg.generated.mbti
+!/opus/
+!/opus/moon.pkg
+!/opus/*.mbt
+!/opus/pkg.generated.mbti
+.*

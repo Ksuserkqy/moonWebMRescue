@@ -40,6 +40,8 @@ jobs:
             cat "$RUNNER_TEMP/coverage.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the Mooncakes archive and run the guide in a fresh project
+        run: python3 tools/check_package.py
       - name: Check public interfaces
         run: |
           moon info

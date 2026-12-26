@@ -2,6 +2,15 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
+## [v0.3.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.3.0) · 2026-12-27
+
+在 MoonBit 应用中直接接收乱序分片，按原始范围恢复并追溯画面。[安装示例](MOONCAKES.md) · [与 v0.2.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.2.0...v0.3.0)
+
+- [#37](https://github.com/Ksuserkqy/moonWebMRescue/pull/37) 新增 `recover_numbered`，显式传入原始首尾编号。重复或越界编号会报错，空文件和未到分片保留缺口。五秒样例的 65 种到达情况按两种策略对照。
+- [#38](https://github.com/Ksuserkqy/moonWebMRescue/pull/38) 独立清单和嵌套 JSON 的 `Manifest` 解码共享字段校验。直接解码此前可能接受的不合法路径、范围或摘要，现在会失败。
+- [#39](https://github.com/Ksuserkqy/moonWebMRescue/pull/39) 验收检查 `moonc` 下限并按包声明验证四个编译目标，增加媒体边界测试，在 CI 摘要中显示纯库覆盖率。
+- [Mooncakes 分发](https://mooncakes.io/docs/Ksuserkqy/webmrescue) 只包含可移植库及配套文件。CI 解包、生成文档、运行库测试，再从独立应用复现两帧和五秒样例。命令行和离线网页仍通过 GitHub Releases 下载。
+
 ## [v0.2.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.2.0) · 2026-12-27
 
 已有编号分片就能开始恢复。可将独立视频和来源报告一起保存为 ZIP。[查看与 v0.1.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.1.0...v0.2.0)

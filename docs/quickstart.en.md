@@ -14,9 +14,13 @@ Use recent Chrome. The demo starts with chunk 07 missing from a synthetic MediaR
 
 Download the [latest release](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest). Open the file ending in `-offline.html` in Chrome, or extract `-cli.zip` and run `node webmrescue.js` from the extracted folder with Node.js 24. The CLI includes the five-second fixture. Use `SHA256SUMS.txt` to verify the two downloads.
 
+## Use the MoonBit libraries
+
+Run `moon add Ksuserkqy/webmrescue@0.3.0` in your application. The [two-frame example](../MOONCAKES.md) recovers two VP8 segments from chunks 12 and 10, preserving the missing slot at 11. It runs on JavaScript, Native, Wasm and Wasm GC. The [registry package](https://mooncakes.io/docs/Ksuserkqy/webmrescue) also includes a standalone Opus packet inspector.
+
 ## Build from source
 
-Install [MoonBit](https://www.moonbitlang.com/download/) and Node.js 24. Run the following from the project root.
+Install [MoonBit](https://www.moonbitlang.com/download/) with `moonc` 1.0.0-rc1 or newer and Node.js 24. Run the following from the project root.
 
 ```sh
 moon test --deny-warn

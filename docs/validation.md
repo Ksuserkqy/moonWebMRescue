@@ -60,6 +60,19 @@ node tools/pages.test.cjs
 VERIFY_PAGES_LIVE=1 node tools/pages.test.cjs
 ```
 
+## 验证发布包
+
+```sh
+python3 tools/check_package.py
+python3 tools/check_package.py --registry
+```
+
+两条命令都在临时目录中创建独立应用，需 MoonBit、Node.js 24、Python 3.10+、Git 和 C 编译器。第一条使用本地 `moon package` 产物。第二条需要联网，执行 `moon add` 安装本次发布的版本。若检出的是尚未发布的新版本，只运行第一条。
+
+- [脚本](../tools/check_package.py)逐个校对本地 ZIP 中的文件名和内容，确认只分发两个库、测试、公开接口、模块清单、使用指南和 MIT 许可。解包后检查所有目标、生成文档并运行库测试。
+- 独立应用直接使用[安装指南](../MOONCAKES.md)里的 `moon.pkg` 和 `main.mbt`，对照四个目标的实际输出。然后复制五秒样例的四个现存分片和溯源示例源码，在四个目标运行所有到达顺序与编码包溯源测试。不会复制参考文件、完整录制或预期结果。
+- CI 在每个 PR 检查本地包，无需发布权限。正式发布后可以用第二条命令验证公共仓库的版本。
+
 ## 核心库覆盖率
 
 [Verify 工作流](../.github/workflows/verify.yml)会单独测量两个纯库，在运行摘要中列出各文件的命中点。[覆盖率脚本](../tools/core_coverage.py)为每次测试建立临时目录，只读取本次构建的插桩信息和命中记录。
