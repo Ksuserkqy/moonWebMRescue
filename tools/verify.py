@@ -4,6 +4,7 @@ from decimal import Decimal
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -18,6 +19,28 @@ CLI = ROOT / "_build/js/release/build/webmrescue.js"
 def run(*args, **kw):
     print("+", *args, flush=True)
     return subprocess.run(args, cwd=ROOT, check=True, text=True, **kw)
+
+
+def supported_compiler(version):
+    """Check the compiler, whose version is independent of the moon build tool."""
+    tag = version.partition(" ")[0].partition("+")[0]
+    match = re.fullmatch(r"v?(\d+)\.(\d+)\.(\d+)(?:-([\w.-]+))?", tag)
+    if match is None:
+        return False
+    number = tuple(map(int, match.groups()[:3]))
+    stage = match[4]
+    if number != (1, 0, 0):
+        return number > (1, 0, 0)
+    return stage is None or bool(re.fullmatch(r"rc\.?[1-9]\d*", stage))
+
+
+def check_toolchain():
+    raw = run("moon", "version", "--all", "--json", capture_output=True).stdout
+    tools = {tool["name"]: tool["version"] for tool in json.loads(raw)["items"]}
+    for name, version in tools.items():
+        print(name, version.removeprefix(name + " "), flush=True)
+    if not supported_compiler(tools.get("moonc", "")):
+        sys.exit("WebMRescue requires moonc >= 1.0.0-rc1")
 
 
 def verify_frame_sources():
@@ -122,15 +145,15 @@ def verify_shifted_av_boundaries():
 def main():
     if not __debug__:
         sys.exit("Do not disable assertions when running the validation suite")
-    run("moon", "version", "--all")
+    check_toolchain()
     run("node", "--version")
     version = run("ffmpeg", "-version", capture_output=True).stdout.splitlines()[0]
     print(version, flush=True)
     run("moon", "fmt", "--check")
-    run("moon", "check", "--deny-warn")
+    run("moon", "check", "--target", "all", "--deny-warn")
     run("moon", "test", "--deny-warn")
     for target in ["native", "wasm", "wasm-gc"]:
-        run("moon", "test", "rescue", "opus", "examples/trace", "--target", target, "--deny-warn")
+        run("moon", "test", "--target", target, "--deny-warn")
     run("moon", "run", ".")
     run("moon", "run", "examples/trace")
     run("moon", "build", "--target", "js", "--release")

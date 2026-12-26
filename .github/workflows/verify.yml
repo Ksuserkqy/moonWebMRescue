@@ -26,8 +26,20 @@ jobs:
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg libopus0
-      - name: Reproduce recovery and decode checks
-        run: python3 tools/verify.py
+      - name: Check compiler floor and reproduce recovery and decode checks
+        run: |
+          python3 tools/test_toolchain.py
+          python3 tools/verify.py
+      - name: Measure coverage of the portable libraries
+        run: |
+          python3 tools/core_coverage.py | tee "$RUNNER_TEMP/coverage.txt"
+          grep -Eq '^Total: [1-9][0-9]*/[1-9][0-9]*' "$RUNNER_TEMP/coverage.txt"
+          {
+            echo '### MoonBit coverage for rescue and opus (JS)'
+            echo '```text'
+            cat "$RUNNER_TEMP/coverage.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Check public interfaces
         run: |
           moon info

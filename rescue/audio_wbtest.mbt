@@ -1,10 +1,13 @@
 ///|
 /// Small structural fixtures only. The browser fixture exercises real decoding.
-fn av_header(extra~ : Bytes = b"") -> Bytes {
+fn av_header(extra~ : Bytes = b"", settings_extra~ : Bytes = b"") -> Bytes {
   let private = tagged(
     b"\x63\xa2", b"OpusHead\x01\x01\x00\x00\x80\xbb\x00\x00\x00\x00\x00",
   )
-  let sound = tagged(b"\xe1", b"\xb5\x84\x47\x3b\x80\x00\x9f\x81\x01")
+  let sound = tagged(
+    b"\xe1",
+    b"\xb5\x84\x47\x3b\x80\x00\x9f\x81\x01" + settings_extra,
+  )
   let opus = tagged(
     b"\xae",
     b"\xd7\x81\x02\x83\x81\x02\x86\x86A_OPUS" + private + sound + extra,
@@ -154,4 +157,63 @@ test "reject invalid Opus packets, flags, unknown tracks and skew" {
   let r = recover([intact]).report
   assert_eq(r.segments[0].frames, 2)
   assert_true(r.gaps.is_empty())
+}
+
+///|
+test "Chrome audio settings accept explicit defaults exactly once" {
+  let delay = b"\x56\xaa\x81\x00"
+  let preroll = b"\x56\xbb\x84\x04\xc4\xb4\x00"
+  let depth = b"\x62\x64\x81\x20"
+  let id = b"\x73\xc5\x81\x02\xec\x80"
+  let good = av_header(extra=delay + preroll + id, settings_extra=depth)
+  let media = av_cluster(0, av_blocks())
+  let plan = recover([good + media])
+  assert_eq(plan.report.audio.unwrap().channels, 1)
+  assert_eq(plan.report.segments[0].audio.unwrap().warmup_until_ms, 120)
+  let output = plan.output(0).unwrap()
+  assert_true(recover([output]).output(0) == Some(output))
+  for
+    bad in [
+      av_header(extra=delay + delay),
+      av_header(extra=preroll + preroll),
+      av_header(extra=b"\xd7\x81\x02"),
+      av_header(extra=b"\x86\x86A_OPUS"),
+      av_header(extra=b"\xe1\x80"),
+      av_header(settings_extra=depth + depth),
+      av_header(settings_extra=b"\x62\x64\x81\x10"),
+      av_header(settings_extra=b"\x78\xb5\x80"),
+    ] {
+    let rejected = recover([bad + media])
+    assert_eq(rejected.report.error, Some("unsupported_tracks"))
+    assert_true(rejected.output(0) is None)
+  }
+}
+
+///|
+test "bad dual-track timing and empty Opus frames cannot seed a later cut" {
+  let restart = av_cluster(200, av_blocks())
+  let expected = recover([av_header() + restart]).output(0)
+  for
+    example in [
+      (finite(key + sound(0)), "invalid_timecode"),
+      (av_cluster(0, b""), "empty_cluster"),
+      (av_cluster(0, sound(0) + replace(key, 5, 0x82)), "unsupported_flags"),
+      (av_cluster(0, key + sound(0) + key), "invalid_timestamp"),
+      (
+        av_cluster(0, key + sound(0, packet=b"\xfb\x83\x01\x02\x11\x22\x33")),
+        "invalid_opus",
+      ),
+      (av_cluster(0, key + sound(0) + sound(81)), "audio_discontinuity"),
+    ] {
+    let (bad, reason) = example
+    let plan = recover([av_header() + bad + restart], keep_prefix=true)
+    assert_eq(plan.report.gaps[0].discarded[0].reason, reason)
+    assert_eq(plan.report.segments[0].start_ms, 210)
+    assert_eq(plan.report.segments[0].audio.unwrap().warmup_until_ms, 320)
+    assert_true(plan.output(0) == expected && plan.output(1) is None)
+  }
+  let start = av_header() + av_cluster(0, av_blocks())
+  let plan = recover([start, b"", av_cluster(130, av_blocks()) + restart])
+  assert_eq(plan.report.gaps[0].discarded[0].reason, "invalid_timestamp")
+  assert_true(plan.output(1) == expected)
 }

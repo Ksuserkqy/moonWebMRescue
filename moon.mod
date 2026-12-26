@@ -13,3 +13,5 @@ description = "Recover independently playable WebM segments from interrupted VP8
 keywords = [ "webm", "vp8", "opus", "mediarecorder", "recovery" ]
 
 preferred_target = "js"
+
+supported_targets = "+js+native+wasm+wasm-gc"
