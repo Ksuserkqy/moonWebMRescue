@@ -1,0 +1,427 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const video = $("video");
+const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+const two = value => String(value).padStart(2, "0");
+const time = ms => ms == null ? "未知" :
+  two(Math.floor(ms / 60000)) + ":" + two(Math.floor(ms / 1000) % 60) + "." +
+  String(Math.floor(ms % 1000)).padStart(3, "0");
+const filename = i => "recovered-" + (i + 1) + ".webm";
+const media = i => report?.segments[i];
+const clockRange = s => time(s.start_ms) + " – " + time(s.last_ms);
+const spanText = s => "[" + s.first_chunk + ":" + s.first_offset + ", " +
+  s.last_chunk + ":" + s.end_offset + ")";
+const issues = {
+  missing_header: "录制头随首片丢失，无法验证轨道。请恢复首片或选择其他编号。",
+  invalid_ebml: "缺少有效 WebM 录制头。请选择从录制开头保存的文件。",
+  unsupported_tracks: "需要单路 VP8 视频。请检查是否包含音轨或其他编码。",
+  invalid_info: "录制信息无效，或时间单位不是毫秒。",
+  no_keyframe: "没有找到能从关键帧独立起播的完整视频簇。",
+  truncated_live_cluster: "流式视频簇被截断",
+  truncated_cluster: "视频簇被截断",
+  unconfirmed_end: "无法确认簇的结束位置",
+  unframed_bytes: "有效起点之前的残余字节",
+  invalid_alpha_block: "透明度附加块校验失败",
+  invalid_vp8: "VP8 帧头异常",
+  invalid_timestamp: "时间戳异常",
+  invalid_track: "轨道号异常",
+};
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+}
+function icon(id) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  const use = document.createElementNS(svg.namespaceURI, "use");
+  use.setAttribute("href", "#ico-" + id);
+  svg.append(use);
+  return svg;
+}
+function button(cls, title, action) {
+  const b = el("button", cls);
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.onclick = action;
+  return b;
+}
+
+let worker, report, selection = -1, slot = 7, generation = 0, currentUrl;
+let sample = true, duration = 0, origin = 0, task = 0;
+const pending = new Map();
+const engineURL = URL.createObjectURL(new Blob([bytes($("engine").textContent)],
+  { type: "text/javascript" }));
+
+function startWorker() {
+  worker?.terminate();
+  for (const {reject} of pending.values()) reject(new Error("cancelled"));
+  pending.clear();
+  worker = new Worker(engineURL);
+  worker.onmessage = ({data}) => {
+    const request = pending.get(data.id);
+    if (!request) return;
+    pending.delete(data.id);
+    if (data.failed) request.reject(new Error("analysis"));
+    else request.resolve(data);
+  };
+  worker.onerror = () => {
+    for (const {reject} of pending.values()) reject(new Error("worker"));
+    pending.clear();
+    worker.terminate();
+    worker = null;
+  };
+}
+function request(action, index, chunks) {
+  return new Promise((resolve, reject) => {
+    const id = ++task;
+    pending.set(id, {resolve, reject});
+    worker.postMessage({ id, action, index, chunks, base: 0 },
+      chunks ? chunks.map(data => data.buffer) : []);
+  });
+}
+function notify(text) {
+  $("notice").hidden = !text;
+  $("notice").textContent = text;
+}
+function clearPlayer(message) {
+  video.pause();
+  video.removeAttribute("src");
+  video.load();
+  if (currentUrl) URL.revokeObjectURL(currentUrl);
+  currentUrl = null;
+  for (const id of ["playback", "seek", "advance", "fullscreen", "overlay"]) $(id).disabled = true;
+  $("empty").hidden = !message;
+  $("empty").textContent = message || "";
+  $("overlay").hidden = true;
+  $("seek").value = 0;
+  $("clock").textContent = $("end").textContent = "--:--.---";
+}
+function saveFile(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = el("a");
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+async function download(i, target) {
+  const version = generation;
+  target.disabled = true;
+  try {
+    const result = await request("output", i);
+    if (version === generation) saveFile(new Blob([result.bytes], {type: "video/webm"}), filename(i));
+  } catch {
+    if (version === generation) notify("无法生成下载文件，请重新打开录屏。");
+  } finally { target.disabled = false; }
+}
+function drawSegment(s, i) {
+  const row = el("div", "segment");
+  const choose = button("choose", "预览片段 " + (i + 1), () => select(i, true));
+  const caption = el("span");
+  const title = el("span", "caption", "片段 " + two(i + 1));
+  title.append(el("span", "count", s.frames + " 帧"));
+  caption.append(title, el("span", "duration", clockRange(s)));
+  choose.append(icon("play"), caption);
+  const save = button("plain", "下载 " + filename(i), () => download(i, save));
+  save.append(icon("download"));
+  row.append(choose, save);
+  $("segments").append(row);
+}
+function showGap(g) {
+  const known = g.start_ms != null && g.resume_ms != null;
+  const label = known ? ((g.resume_ms - g.start_ms) / 1000).toFixed(3) + " 秒" : "时长未知";
+  const text = g.missing.length ? "缺少 " + g.missing.join("、") + " 号分片" : "跳过损坏区间";
+  const node = el("div", "gap");
+  node.append(icon("split"), text + " · " + label);
+  $("segments").append(node);
+}
+function timeline() {
+  const track = $("timeline");
+  const scale = $("scale");
+  track.replaceChildren();
+  scale.replaceChildren();
+  if (!report.segments.length) {
+    track.append(el("div", "loss", "无可用片段"));
+    track.firstChild.style.width = "100%";
+    return;
+  }
+  origin = Math.min(report.segments[0].start_ms, report.gaps[0]?.start_ms ?? Infinity);
+  duration = Math.max(report.segments.at(-1).last_ms - origin, 1);
+  const narrow = matchMedia("(max-width: 530px)").matches;
+  const ticks = narrow ? (origin + duration >= 100000 ? 2 : 4) : 8;
+  for (let n = 0; n <= ticks; n++) {
+    const ms = origin + duration * n / ticks;
+    const label = el("span", "", (ms / 1000).toFixed(duration < 10000 ? 2 : 1) + "s");
+    label.style.left = n / ticks * 100 + "%";
+    scale.append(label);
+  }
+  function add(node, width) {
+    node.style.width = width / duration * 100 + "%";
+    track.append(node);
+  }
+  const gaps = new Map(report.gaps.map(g => [g.resume_ms, g]));
+  let cursor = origin;
+  report.segments.forEach((s, i) => {
+    const next = media(i + 1);
+    const gap = next && gaps.get(next.start_ms);
+    const limit = next ? (gap?.start_ms ?? (gap ? s.last_ms : next.start_ms)) : origin + duration;
+    if (cursor < s.start_ms) {
+      const lost = el("span", "loss");
+      const known = gaps.get(s.start_ms)?.start_ms === cursor;
+      lost.title = known ? time(cursor) + " – " + time(s.start_ms) : "两段之间缺少可靠时间边界";
+      if ((s.start_ms - cursor) / duration > .14) lost.textContent = known ? "跳过" : "未知";
+      add(lost, s.start_ms - cursor);
+    }
+    const bar = button("portion", "片段 " + (i + 1) + " · " + clockRange(s), () => select(i, true));
+    if ((limit - s.start_ms) / duration > .1) bar.textContent = two(i + 1);
+    add(bar, Math.max(0, limit - s.start_ms));
+    cursor = limit;
+  });
+  const head = el("span");
+  head.id = "playhead";
+  track.append(head);
+  updatePlayer();
+}
+function render() {
+  const {video: track, segments, gaps} = report;
+  const total = segments.reduce((sum, s) => sum + s.frames, 0);
+  const metadata = track ? "VP8  ·  " + track.width + " × " + track.height : "WebM";
+  $("meta").textContent = (sample ? "Chrome MediaRecorder  ·  " : "") + metadata;
+  $("summary").textContent = segments.length ?
+    segments.length + " 个独立片段，共保留 " + total + " 帧" : "没有可导出的片段";
+  $("validation").replaceChildren(icon("info"), "仅校验结构，未逐帧验证解码");
+  $("segments").replaceChildren();
+  const preceding = new Map(gaps.map(g => [g.resume_ms, g]));
+  segments.forEach((s, i) => {
+    if (preceding.has(s.start_ms)) showGap(preceding.get(s.start_ms));
+    drawSegment(s, i);
+  });
+  if (preceding.has(undefined)) showGap(preceding.get(undefined));
+  if (report.error) {
+    $("segments").append(el("p", "", issues[report.error] || "不支持的录制结构，请查看报告。"));
+    $("validation").replaceChildren(icon("info"), "未生成任何文件");
+  }
+  timeline();
+  $("report").disabled = false;
+  $("simulation").hidden = !sample;
+  $("sample").hidden = sample;
+  $("kind").textContent = sample ? "示例录屏" : "本地文件";
+}
+function markSelected() {
+  document.querySelectorAll(".segment").forEach((node, i) => {
+    node.classList.toggle("chosen", i === selection);
+    node.firstChild.setAttribute("aria-pressed", i === selection);
+  });
+  document.querySelectorAll(".portion").forEach((node, i) => {
+    node.classList.toggle("active", i === selection);
+  });
+}
+async function select(i, play) {
+  const s = media(i);
+  if (!s) return;
+  if (i === selection && currentUrl) {
+    if (play) togglePlayback();
+    return;
+  }
+  const version = generation;
+  selection = i;
+  clearPlayer("正在准备预览…");
+  markSelected();
+  try {
+    const result = await request("output", i);
+    if (generation !== version || selection !== i) return;
+    currentUrl = URL.createObjectURL(new Blob([result.bytes], {type:"video/webm"}));
+    $("seek").min = s.start_ms;
+    $("seek").max = s.last_ms;
+    $("end").textContent = time(s.last_ms);
+    $("clock").textContent = time(s.start_ms);
+    $("empty").hidden = true;
+    $("overlay").hidden = false;
+    for (const id of ["playback", "overlay", "fullscreen"]) $(id).disabled = false;
+    $("advance").disabled = !media(i + 1);
+    video.src = currentUrl;
+    if (play) togglePlayback();
+  } catch {
+    if (version === generation) clearPlayer("无法生成该片段。请重新打开录屏。");
+  }
+}
+function updatePlayer() {
+  const s = media(selection);
+  if (!s || !currentUrl) return;
+  const ms = Math.min(s.last_ms, Math.max(s.start_ms, Math.round(video.currentTime * 1000)));
+  $("clock").textContent = time(ms);
+  $("seek").value = ms;
+  $("seek").setAttribute("aria-valuetext", time(ms));
+  if ($("playhead")) $("playhead").style.left = (ms - origin) / duration * 100 + "%";
+}
+async function togglePlayback() {
+  if (!video.paused) return video.pause();
+  try {
+    await video.play();
+  } catch (error) {
+    if (error.name !== "AbortError") notify("浏览器未能播放此片段，请下载后独立验证。");
+  }
+}
+function state() {
+  const playing = !video.paused;
+  document.querySelectorAll(".choose").forEach((node, i) => {
+    const active = i === selection && playing;
+    node.firstChild.replaceWith(icon(active ? "pause" : "play"));
+    node.setAttribute("aria-label", (active ? "暂停片段 " : "预览片段 ") + (i + 1));
+  });
+  $("viewer").classList.toggle("playing", playing);
+  for (const id of ["overlay", "playback"]) {
+    $(id).replaceChildren(icon(playing ? "pause" : "play"));
+    $(id).title = playing ? "暂停" : "播放";
+    $(id).setAttribute("aria-label", $(id).title);
+  }
+}
+video.onloadeddata = () => {
+  if (!media(selection)) return;
+  $("seek").disabled = media(selection).frames <= 1;
+  updatePlayer();
+};
+video.ontimeupdate = updatePlayer;
+video.onplay = video.onpause = video.onended = () => { state(); updatePlayer(); };
+if ("requestVideoFrameCallback" in video) {
+  video.requestVideoFrameCallback(function tick() {
+    updatePlayer();
+    video.requestVideoFrameCallback(tick);
+  });
+}
+video.onerror = () => {
+  if (currentUrl) clearPlayer("预览解码失败。可下载片段进行独立验证。");
+};
+$("overlay").onclick = $("playback").onclick = togglePlayback;
+$("seek").oninput = () => { video.currentTime = Number($("seek").value) / 1000; };
+$("advance").onclick = () => select(selection + 1, true);
+$("fullscreen").onclick = async () => {
+  if (document.fullscreenElement) await document.exitFullscreen();
+  else if ($("viewer").requestFullscreen) await $("viewer").requestFullscreen();
+  else video.webkitEnterFullscreen?.();
+};
+
+function modal(title, save = false) {
+  $("dialogTitle").textContent = title;
+  $("save").hidden = !save;
+  $("details").replaceChildren();
+  $("dialog").showModal();
+  $("dialog").scrollTop = 0;
+  return $("details");
+}
+$("dismiss").onclick = () => $("dialog").close();
+$("guide").onclick = () => {
+  const area = modal("如何复核恢复结果");
+  for (const text of [
+    "示例来自 Chrome 对原创帆船动画的录制。默认移除第 7 号分片。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
+    "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
+    "「打开录屏」支持单路 VP8 WebM 文件，最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
+    "每段单独下载，保留原始视频簇。结构校验不能证明每一帧都能解码。请使用项目的 FFmpeg 对照命令独立复核。",
+  ]) area.append(el("p", "", text));
+};
+$("licenses").onclick = () => {
+  modal("开源许可").append(el("pre", "", $("licenseText").content.textContent));
+};
+$("report").onclick = () => {
+  const area = modal("恢复报告", true);
+  const intro = report.header ? "头部来自 " + spanText(report.header) + "。偏移从 0 开始，右端不计入范围。" :
+    "录制头不可用。";
+  area.append(el("p", "", intro));
+  if (report.error) area.append(el("p", "", "诊断代码 " + report.error));
+  if (report.missing.length) area.append(el("p", "", "缺少分片 " + report.missing.join("、")));
+  for (const g of report.gaps) {
+    area.append(el("strong", "", "跳过 " + time(g.start_ms) + " – " + time(g.resume_ms)));
+    for (const d of g.discarded) {
+      area.append(el("p", "", spanText(d.source) + " · " + (issues[d.reason] || d.reason)));
+    }
+  }
+  report.segments.forEach((s, i) => {
+    area.append(el("strong", "", "片段 " + two(i+1) + " · " + s.frames + " 帧"));
+    const table = el("table");
+    const tr = table.insertRow();
+    for (const h of ["簇起点", "帧数", "分片号与字节偏移"]) tr.append(el("th", "", h));
+    for (const c of s.clusters) {
+      const row = table.insertRow();
+      for (const text of [time(c.start_ms), c.frames, spanText(c.source)]) row.insertCell().textContent = text;
+    }
+    area.append(table);
+  });
+  area.append(el("p", "", "本报告只记录结构校验。JSON 文件不包含文件名和视频载荷。"));
+};
+$("save").onclick = () => {
+  const data = { schema_version: 1, validation: "structure_only",
+    error: report.error || null, report, exported: 0 };
+  saveFile(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}), "webmrescue.json");
+};
+function markSlots() {
+  [...$("slots").children].forEach((node, i) => {
+    node.setAttribute("aria-pressed", String(slot === i));
+    node.replaceChildren(two(i));
+    if (slot === i) node.prepend(icon("close"));
+  });
+  $("reset").disabled = slot < 0;
+}
+async function analyze(index, file) {
+  const version = ++generation;
+  const load = file !== undefined || !worker;
+  const isSample = !file;
+  selection = -1;
+  report = null;
+  notify("");
+  clearPlayer("正在分析录屏…");
+  $("report").disabled = true;
+  $("summary").textContent = "正在分析录屏…";
+  for (const key of ["segments", "timeline", "scale", "validation"]) $(key).replaceChildren();
+  sample = isSample;
+  $("name").textContent = file?.name || "湖上帆影";
+  $("name").title = $("name").textContent;
+  $("simulation").hidden = !sample;
+  $("sample").hidden = sample;
+  slot = index;
+  try {
+    let chunks;
+    if (load) {
+      startWorker();
+      chunks = file ? [new Uint8Array(await file.arrayBuffer())] :
+        JSON.parse($("demo").textContent).map(bytes);
+      if (version !== generation) return;
+      if (sample && !$("slots").children.length) {
+        chunks.forEach((_, i) => {
+          const b = button("", "模拟缺少 " + i + " 号分片", () => analyze(i === slot ? -1 : i));
+          $("slots").append(b);
+        });
+      }
+    }
+    markSlots();
+    const result = await request(load ? "load" : "simulate", slot, chunks);
+    if (version !== generation) return;
+    report = result.report;
+    render();
+    if (report.segments.length) await select(0, false);
+    else clearPlayer("无可预览片段");
+  } catch {
+    if (version !== generation) return;
+    clearPlayer("分析未完成");
+    $("summary").textContent = "无法分析录屏";
+    notify("浏览器无法读取输入或启动分析。请用新版 Chrome 重新打开。");
+  }
+}
+$("import").onclick = () => $("fileInput").click();
+$("fileInput").onchange = () => {
+  const file = $("fileInput").files[0];
+  $("fileInput").value = "";
+  if (!file) return;
+  if (file.size > 268435456 || !file.size) return notify("请选择不超过 256 MiB 的非空 WebM 文件。");
+  analyze(-1, file);
+};
+$("sample").onclick = () => analyze(7, null);
+$("reset").onclick = () => analyze(-1);
+matchMedia("(max-width: 530px)").onchange = () => {
+  if (report) { timeline(); markSelected(); }
+};
+analyze(7, null);

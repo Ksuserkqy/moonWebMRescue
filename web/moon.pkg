@@ -1,0 +1,6 @@
+import {
+  "Ksuserkqy/webmrescue/rescue",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "executable")

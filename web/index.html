@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src blob:; worker-src blob:; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>WebMRescue · 录屏恢复</title>
+  <style><!--STYLE--></style>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="ico-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol id="ico-open" viewBox="0 0 24 24"><path d="M3 18V5h6l2 3h9v3M3 19l2-8h17l-2 8z"/></symbol>
+    <symbol id="ico-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v3"/></symbol>
+    <symbol id="ico-play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4v16l14-8Z"/></symbol>
+    <symbol id="ico-pause" viewBox="0 0 24 24"><path stroke-width="4.5" stroke-linecap="butt" d="M8 4v16m8-16v16"/></symbol>
+    <symbol id="ico-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+    <symbol id="ico-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2.5 8.5M3 4v6h6"/></symbol>
+    <symbol id="ico-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></symbol>
+    <symbol id="ico-next" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5v14l11-7Z"/><path d="M19 5v14"/></symbol>
+    <symbol id="ico-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="ico-file" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8Zm0 0v5h5M9 12h6m-6 4h6"/></symbol>
+    <symbol id="ico-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="ico-split" viewBox="0 0 24 24"><path d="M3 6v12m18-12v12M9 4l-3 16m12-16-3 16"/></symbol>
+    <symbol id="ico-back" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  </svg>
+  <header>
+    <div class="shell top">
+      <div class="brand">
+        <svg viewBox="0 0 38 34" aria-hidden="true"><path fill="#116858" d="M0 6h8l5 16 5-16h7L16 31H9zM21 22l4 9h5l8-25h-7l-4.5 15-2-6z"/><path fill="#ed6739" d="M19 2h7l-2 6h-7z"/></svg>
+        WebMRescue
+      </div>
+      <span class="privacy"><svg class="icon"><use href="#ico-lock"/></svg>仅在本机处理</span>
+      <button id="guide" class="plain" title="使用说明" aria-label="使用说明"><svg class="icon"><use href="#ico-info"/></svg></button>
+      <button class="primary" id="import"><svg class="icon"><use href="#ico-open"/></svg>打开录屏</button>
+      <input type="file" id="fileInput" accept=".webm,video/webm" hidden>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="titleRow">
+      <div class="name">
+        <h1 id="name">湖上帆影</h1>
+        <span id="kind">示例录屏</span>
+      </div>
+      <p id="meta"></p>
+      <button class="quiet" id="sample" hidden><svg class="icon"><use href="#ico-back"/></svg>返回示例</button>
+    </div>
+    <div id="notice" role="alert" hidden></div>
+    <div class="workspace" id="workspace">
+      <section aria-label="恢复视频预览" id="viewer">
+        <div id="screen">
+          <video id="video" playsinline muted preload="auto" aria-label="当前片段" disablepictureinpicture></video>
+          <button id="overlay" aria-label="播放当前片段"><svg class="icon"><use href="#ico-play"/></svg></button>
+          <p id="empty" hidden></p>
+        </div>
+        <div class="controls">
+          <button class="plain" id="playback" title="播放" aria-label="播放"><svg class="icon"><use href="#ico-play"/></svg></button>
+          <button class="plain" id="advance" title="下一片段" aria-label="下一片段"><svg class="icon"><use href="#ico-next"/></svg></button>
+          <output id="clock">00:00.000</output>
+          <input type="range" id="seek" min="0" max="1" step="1" value="0" aria-label="片段内定位">
+          <span id="end">00:00.000</span>
+          <button class="plain" id="fullscreen" title="全屏" aria-label="全屏"><svg class="icon"><use href="#ico-full"/></svg></button>
+        </div>
+      </section>
+      <section class="results" aria-labelledby="resultsTitle">
+        <div class="heading">
+          <h2 id="resultsTitle">恢复结果</h2>
+          <button id="report" class="link"><svg class="icon"><use href="#ico-file"/></svg>查看报告</button>
+        </div>
+        <p class="summary" id="summary" role="status" aria-live="polite">正在分析录屏…</p>
+        <div id="segments"></div>
+        <p class="footnote" id="validation"></p>
+      </section>
+      <section class="analysis" aria-label="原始时间线与分片">
+        <div class="heading">
+          <h2>原始时间线</h2>
+          <div class="legend"><i></i>保留<i></i>跳过</div>
+        </div>
+        <div id="scale"></div>
+        <div id="timeline" aria-label="点击保留区间预览片段"></div>
+        <div id="simulation">
+          <div class="heading">
+            <h2>模拟缺片</h2>
+            <span class="hint">选择一个编号，查看该分片丢失后的结果。</span>
+            <button id="reset" class="link"><svg class="icon"><use href="#ico-reset"/></svg>恢复全部</button>
+          </div>
+          <div id="slots" role="group" aria-label="选择缺失的分片"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <footer class="shell">
+    <span>WebMRescue · MoonBit</span>
+    <button id="licenses" class="link">开源许可</button>
+  </footer>
+  <dialog id="dialog" aria-labelledby="dialogTitle">
+    <div class="heading"><h2 id="dialogTitle"></h2><button class="plain" id="dismiss" aria-label="关闭"><svg class="icon"><use href="#ico-close"/></svg></button></div>
+    <div id="details"></div>
+    <button id="save" class="primary"><svg class="icon"><use href="#ico-download"/></svg>下载 JSON 报告</button>
+  </dialog>
+  <noscript>请启用 JavaScript 以在本机分析 WebM 录屏。</noscript>
+  <template id="licenseText"><!--LICENSE--></template>
+  <script id="engine" type="application/octet-stream"><!--WORKER--></script>
+  <script id="demo" type="application/json"><!--CHUNKS--></script>
+  <script><!--APP--></script>
+</body>
+</html>

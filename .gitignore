@@ -19,3 +19,6 @@ target/
 /recovered-*.webm
 __pycache__/
 *.pyc
+
+# Local design tooling
+/web/.impeccable/
