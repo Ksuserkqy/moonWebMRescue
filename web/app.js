@@ -114,7 +114,7 @@ function clearPlayer(message) {
   video.load();
   if (currentUrl) URL.revokeObjectURL(currentUrl);
   currentUrl = null;
-  for (const id of ["playback", "seek", "advance", "fullscreen", "overlay"]) $(id).disabled = true;
+  for (const id of ["playback", "seek", "advance", "fullscreen", "overlay", "sound"]) $(id).disabled = true;
   $("empty").hidden = !message;
   $("empty").textContent = message || "";
   $("overlay").hidden = true;
@@ -223,8 +223,17 @@ function render() {
   const extra = segments.reduce((n, s) => n + s.clusters.reduce((sum, c) =>
     sum + (c.boundary === "prefix" ? c.frames : 0), 0), 0);
   $("benefit").textContent = report.keep_prefix ? (extra ? "多保留 " + extra + " 帧" : "无新增帧") : "";
-  $("prefix").disabled = Boolean(report.audio);
-  if (report.audio) $("benefit").textContent = "双轨仅保留完整簇";
+  const dual = Boolean(report.audio) || (sample && $("examples").value === "av");
+  $("prefix").disabled = dual;
+  $("prefixPolicy").hidden = dual;
+  $("audioPolicy").hidden = !dual;
+  $("viewer").classList.toggle("hasAudio", dual);
+  $("sound").hidden = !dual;
+  $("screen").classList.toggle("checker", segments.some(s => s.clusters.some(c => c.alpha)));
+  if (dual && segments.length) {
+    const packets = segments.reduce((sum, s) => sum + s.audio.packets, 0);
+    $("benefit").textContent = packets + " 个音频包";
+  }
   $("validation").replaceChildren(icon("info"), report.integrity ?
     "已核对分片摘要和结构，未逐帧验证解码" : "仅校验结构，未逐帧验证解码");
   $("segments").replaceChildren();
@@ -275,6 +284,7 @@ async function select(i, play) {
     $("overlay").hidden = false;
     for (const id of ["playback", "overlay", "fullscreen"]) $(id).disabled = false;
     $("advance").disabled = !media(i + 1);
+    $("sound").disabled = !s.audio;
     video.src = currentUrl;
     if (play) togglePlayback();
   } catch {
@@ -328,6 +338,14 @@ if ("requestVideoFrameCallback" in video) {
 video.onerror = () => {
   if (currentUrl) clearPlayer("预览解码失败。可下载片段进行独立验证。");
 };
+function soundState() {
+  const muted = video.muted;
+  $("sound").replaceChildren(icon(muted ? "muted" : "volume"));
+  $("sound").title = muted ? "开启声音" : "静音";
+  $("sound").setAttribute("aria-label", $("sound").title);
+}
+$("sound").onclick = () => { video.muted = !video.muted; soundState(); };
+video.onvolumechange = soundState;
 $("overlay").onclick = $("playback").onclick = togglePlayback;
 $("seek").oninput = () => { video.currentTime = Number($("seek").value) / 1000; };
 $("advance").onclick = () => select(selection + 1, true);
@@ -349,10 +367,11 @@ $("dismiss").onclick = () => $("dialog").close();
 $("guide").onclick = () => {
   const area = modal("如何复核恢复结果");
   for (const text of [
-    "示例来自 Chrome 对原创帆船动画的录制。默认移除第 7 号分片。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
+    "默认展示第 7 号分片丢失后的帆船录屏。标题旁可切换双轨或透明示例。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
     "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
+    "双轨示例含每秒一次的短脉冲，预览默认静音。每段开头两个音频包用于解码预热，声音可能与原录制有差异。透明示例用方格衬底展示透明度。",
     "每段单独下载，保留原始视频簇。结构校验不能证明每一帧都能解码。请使用项目的 FFmpeg 对照命令独立复核。",
   ]) area.append(el("p", "", text));
 };
@@ -382,12 +401,18 @@ $("report").onclick = () => {
   }
   report.segments.forEach((s, i) => {
     area.append(el("strong", "", "片段 " + two(i+1) + " · " + s.frames + " 帧"));
+    if (s.audio) {
+      area.append(el("p", "", "Opus · " + s.audio.packets + " 包 · " + clockRange(s.audio) +
+        "。前两包用于解码预热，第三包从 " + time(s.audio.warmup_until_ms) + " 开始。"));
+    }
     const table = el("table");
     const tr = table.insertRow();
-    for (const h of ["簇起点", "帧数", "分片号与字节偏移"]) tr.append(el("th", "", h));
+    for (const h of ["簇起点", s.audio ? "视频帧 / 音频包" : "帧数", "分片号与字节偏移"]) tr.append(el("th", "", h));
     for (const c of s.clusters) {
       const row = table.insertRow();
-      for (const text of [time(c.start_ms) + (c.boundary === "prefix" ? " 前缀" : ""), c.frames, spanText(c.source)]) row.insertCell().textContent = text;
+      const count = s.audio ? c.frames + " / " + c.audio_packets : c.frames;
+      const title = time(c.start_ms) + (c.boundary === "prefix" ? " 前缀" : "");
+      for (const text of [title, count, spanText(c.source)]) row.insertCell().textContent = text;
     }
     area.append(table);
   });
@@ -410,7 +435,16 @@ async function analyze(index, file) {
   const version = ++generation;
   const load = file !== undefined || !worker;
   const isSample = load ? !file : sample;
-  if (load) $("prefix").checked = false;
+  if (load) {
+    $("prefix").checked = false;
+    video.muted = true;
+    soundState();
+    $("sound").hidden = true;
+    $("audioPolicy").hidden = true;
+    $("prefixPolicy").hidden = false;
+    $("viewer").classList.remove("hasAudio");
+  }
+  $("screen").classList.remove("checker");
   $("prefix").disabled = true;
   $("benefit").textContent = "";
   selection = -1;
@@ -423,8 +457,10 @@ async function analyze(index, file) {
   sample = isSample;
   if (load) {
     folder = Boolean(file?.entries);
-    $("kind").textContent = sample ? "示例录屏" : folder ? "分片目录" : "本地文件";
-    $("name").textContent = file?.name || "湖上帆影";
+    $("examples").hidden = !sample;
+    $("kind").hidden = sample;
+    $("kind").textContent = folder ? "分片目录" : "本地文件";
+    $("name").textContent = file?.name || $("examples").selectedOptions[0].dataset.title;
     $("meta").textContent = "";
   }
   $("name").title = $("name").textContent;
@@ -436,9 +472,13 @@ async function analyze(index, file) {
     if (load) startWorker();
     if (load && !folder) {
       chunks = file ? [new Uint8Array(await file.arrayBuffer())] :
-        JSON.parse($("demo").textContent).map(bytes);
+        JSON.parse($("demo").textContent)[$("examples").value].map(bytes);
       if (version !== generation) return;
-      if (sample && !$("slots").children.length) {
+      if (sample) {
+        $("slots").replaceChildren();
+        $("slots").classList.toggle("many", chunks.length > 16);
+        $("slots").style.setProperty("--columns", chunks.length);
+        $("slots").style.setProperty("--small", chunks.length === 20 ? 5 : chunks.length === 18 ? 6 : 8);
         chunks.forEach((_, i) => {
           const b = button("", "模拟缺少 " + i + " 号分片", () => analyze(i === slot ? -1 : i));
           $("slots").append(b);
@@ -500,7 +540,7 @@ $("fileInput").onchange = () => {
   analyze(-1, file);
 };
 $("prefix").onchange = () => analyze(slot);
-$("sample").onclick = () => analyze(7, null);
+$("examples").onchange = $("sample").onclick = () => analyze(7, null);
 $("reset").onclick = () => analyze(-1);
 matchMedia("(max-width: 530px)").onchange = () => {
   if (report) { timeline(); markSelected(); }
