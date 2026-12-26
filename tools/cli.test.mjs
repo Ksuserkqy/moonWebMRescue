@@ -87,3 +87,22 @@ test("reject links and non-regular inputs instead of treating them as missing", 
   assert.equal(run(dir, 2, ...manifest).error, "not_regular_file");
   assert.equal(run(dir, 2, "--input", "parts").error, "not_regular_file");
 });
+
+test("dense false markers produce a bounded diagnostic and never open an output", t => {
+  const dir = sandbox(t);
+  const chunk = readFileSync(join(dir, "parts/cam-41.part"));
+  const start = chunk.indexOf(Buffer.from("1f43b675", "hex"));
+  assert.ok(start > 0);
+  const markers = Buffer.from("1f43b67500".repeat(8192), "hex");
+  const path = join(dir, "markers.webm");
+  const input = Buffer.concat([chunk.subarray(0, start), markers]);
+  writeFileSync(path, input);
+  for (const args of [[], ["--keep-prefix"]]) {
+    const data = run(dir, 3, "--input", "markers.webm", "--export", "--out-dir", "out", ...args);
+    assert.equal(data.error, "report_limit");
+    assert.ok(JSON.stringify(data).length < 300);
+    assert.equal(data.exported, 0);
+    assert.ok(!existsSync(join(dir, "out")));
+    assert.deepEqual(readFileSync(path), input);
+  }
+});

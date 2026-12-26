@@ -141,9 +141,11 @@ fn video_track(b : Bytes, tracks : Element) -> Video? {
 /// Read top-level elements in order. Never promote damaged media before the
 /// first valid random access point to initialization data.
 fn parse_header(b : Bytes, available : Int32) -> Result[Header, String] {
-  guard element(b, 0, b.length()) is Some(ebml) && is_webm(b, ebml) else {
+  guard element(b, 0, b.length()) is Some(ebml) else {
     return Err("invalid_ebml")
   }
+  guard ebml.end <= 1048576 else { return Err("header_limit") }
+  guard is_webm(b, ebml) else { return Err("invalid_ebml") }
   guard b.length() - ebml.end >= 5 &&
     b[ebml.end:ebml.end + 4].equal_to_bytes(b"\x18\x53\x80\x67") &&
     read_size(b, ebml.end + 4, b.length()) is Some(size) else {
@@ -155,6 +157,7 @@ fn parse_header(b : Bytes, available : Int32) -> Result[Header, String] {
   let mut pos = size.payload
   let mut info = false
   let mut tracks = None
+  let mut count = 0
   while pos < b.length() {
     // A cut inside the very first ID does not invalidate complete Info
     // and Tracks. Leave the prefix in the run for the discard report.
@@ -164,6 +167,13 @@ fn parse_header(b : Bytes, available : Int32) -> Result[Header, String] {
     }
     guard element(b, pos, b.length()) is Some(e) else {
       return Err("invalid_header")
+    }
+    count += 1
+    // Large Void and index elements are skipped in constant time. Only the
+    // containers actually inspected or copied need a size cap.
+    guard count <= 4096 &&
+      (!(e.id is (0x1549a966 | 0x1654ae6b)) || e.end - pos <= 1048576) else {
+      return Err("header_limit")
     }
     match e.id {
       0x1549a966 => {
