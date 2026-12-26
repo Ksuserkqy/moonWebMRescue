@@ -160,6 +160,16 @@ dialog::backdrop { background: #0e20278f; }
 .pick:hover { background: var(--mint); border-color: var(--pine); }
 .pick .icon { color: var(--pine); width: 24px; height: 24px; }
 .pick small { display: block; color: var(--muted); font-size: .9rem; font-weight: 400; margin-top: 3px; }
+.bounds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; margin-top: 20px; }
+.bounds label { font-weight: 570; }
+.bounds input {
+  display: block; width: 100%; min-width: 0; height: 41px; margin-top: 5px;
+  padding: 0 9px; font: 1rem var(--mono); border-radius: 7px; border: 1px solid #788b86;
+  caret-color: var(--pine); background: var(--paper);
+}
+#rangeStatus { grid-column: 1 / -1; color: var(--muted); }
+#rangeStatus.warning { color: var(--rust); }
+.rangeActions { grid-column: 1 / -1; display: flex; gap: 12px; margin-top: 12px; }
 .trace { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 13px; background: var(--canvas); border-radius: 10px; }
 .trace input { flex: 1; min-width: 97px; width: 10ch; height: 36px; padding: 0 8px; font-family: var(--mono); border-radius: 7px; border: 1px solid #9daca9; }
 .traceAnswer { flex: 1 0 100%; color: var(--muted); font-size: .9rem; }

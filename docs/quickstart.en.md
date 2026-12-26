@@ -32,7 +32,7 @@ moon run . -- --manifest private/capture.json --export --out-dir private/out
 moon run . -- --manifest private/capture.json --export --zip --out-dir private/bundle
 ```
 
-If only numbered byte chunks remain, try `moon run . -- --chunks fixtures/chunks --range 0:4`. Supply both original endpoints, including missing slots. At least two matching .bin or .part names must be present. Use the manifest if available.
+If only numbered byte chunks remain, try `moon run . -- --chunks fixtures/chunks --range 0:4`. The folder picker also accepts `fixtures/chunks/`. Confirm 0 as the first number and enter 4 as the last number. Supply both original endpoints, including missing slots. At least two matching .bin or .part names must be present. Use the manifest if available.
 
 Use `--export --zip` to write only `webmrescue.zip`, with one file per segment and the matching `webmrescue.json` report. The archive contains the video data and is unencrypted. Existing output files are never overwritten.
 

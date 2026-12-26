@@ -62,7 +62,8 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   assert.equal(await page.locator("#kind").textContent(), "缺片示例");
   assert.match(await page.locator("#summary").textContent(), /98 帧/);
   if (process.env.CAPTURE_DIR) {
-    await page.screenshot({path: path.join(process.env.CAPTURE_DIR, "pages.png"), fullPage:true});
+    await page.screenshot({path: path.join(process.env.CAPTURE_DIR, "pages.png"),
+      fullPage:true, animations:"disabled"});
   }
   await page.locator("#overlay").click();
   await page.waitForFunction(() => document.querySelector("video").currentTime > .1);
@@ -83,6 +84,15 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   await page.locator("#summary").filter({hasText:"110 帧"}).waitFor();
   await page.setInputFiles("#fileInput", {name:"recovered.webm", mimeType:"video/webm", buffer:recovered});
   await page.locator("#summary").filter({hasText:"48 帧"}).waitFor();
+  await page.setInputFiles("#folderInput", path.join(root,"fixtures/chunks"));
+  await page.locator("#lastSlot").waitFor();
+  assert.equal(await page.locator("#firstSlot").inputValue(), "0");
+  assert.equal(await page.locator("#lastSlot").inputValue(), "");
+  await page.locator("#lastSlot").fill("4");
+  await page.getByRole("button", {name:"确认并分析"}).click();
+  await page.locator("#summary").filter({hasText:"20 帧"}).waitFor();
+  assert.equal(await page.locator(".segment").count(), 2);
+  assert.ok(await page.locator("#archive").isEnabled());
   await page.locator("#sample").click();
   await page.locator("#summary").filter({hasText:"98 帧"}).waitFor();
   await page.setViewportSize({width:320, height:720});
@@ -91,7 +101,7 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   assert.match(await page.locator("#details").textContent(), /MIT License/);
   assert.deepEqual(errors, []);
   assert.deepEqual(requests, beforeInspection, "media operations must not request anything");
-  console.log("Original slots: 16; playback, decode, 98 → 86 → 94 → 0 → 110, save and reimport passed");
+  console.log("Original slots: 16; playback, decode, 98 → 86 → 94 → 0 → 110, save, reimport and numbered chunks passed");
   await page.close();
 });
 

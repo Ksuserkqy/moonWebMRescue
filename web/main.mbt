@@ -3,6 +3,7 @@
 /// validated media in the worker; only the requested output crosses back.
 extern "js" fn register(
   manifest : (String) -> String,
+  numbered : (FixedArray[String], Int32, Int32) -> String,
   inspect : (FixedArray[Bytes], Bool, FixedArray[String]) -> String,
   output : (Int32, (Bytes, Int32, Int32) -> Unit) -> Bool,
   archive : (Bytes, (Bytes, Int32, Int32) -> Unit) -> Bool,
@@ -10,7 +11,7 @@ extern "js" fn register(
   begin : (Int32) -> Bool,
   next : ((String, Int32, Bool, Bytes, Int32, Int32) -> Unit) -> Bool,
 ) -> Unit =
-  #| (manifest, inspect, output, archive, trace, begin, next) => { globalThis.webmRescue = { manifest, inspect, output, archive, trace, begin, next }; }
+  #| (manifest, numbered, inspect, output, archive, trace, begin, next) => { globalThis.webmRescue = { manifest, numbered, inspect, output, archive, trace, begin, next }; }
 
 ///|
 fn failure(code : String) -> String {
@@ -25,20 +26,37 @@ fn main {
   let mut manifest : @rescue.Manifest? = None
   let mut current : @rescue.Recovery? = None
   let mut cursor : Iter[@rescue.Packet]? = None
+  fn prepare(m : @rescue.Manifest) -> String {
+    manifest = Some(m)
+    let names = Array::makei(m.expected_count, i => m.filename(i).unwrap())
+    let result : Json = {
+      "checksums": @json.to_json(m.sha256 is Some(_)),
+      "directory": @json.to_json(m.directory),
+      "names": @json.to_json(names),
+    }
+    result.stringify()
+  }
   register(
     fn(text) {
-      let m = match @rescue.parse_manifest(text) {
+      match @rescue.parse_manifest(text) {
+        Err(reason) => failure(reason)
+        Ok(m) => prepare(m)
+      }
+    },
+    fn(raw, first, last) {
+      let series = match
+        @rescue.inspect_filenames(Array::from_fixed_array(raw)) {
         Err(reason) => return failure(reason)
-        Ok(m) => m
+        Ok(info) => info
       }
-      manifest = Some(m)
-      let names = Array::makei(m.expected_count, i => m.filename(i).unwrap())
-      let result : Json = {
-        "checksums": @json.to_json(m.sha256 is Some(_)),
-        "directory": @json.to_json(m.directory),
-        "names": @json.to_json(names),
+      if first == -1 && last == -1 {
+        let result : Json = { "series": @json.to_json(series) }
+        return result.stringify()
       }
-      result.stringify()
+      match series.manifest(first, last) {
+        Err(reason) => failure(reason)
+        Ok(m) => prepare(m)
+      }
     },
     fn(raw, keep_prefix, digests) {
       cursor = None

@@ -21,7 +21,9 @@ const issues = {
   invalid_sha256: "清单的 sha256 必须为每个原始分片提供一个 64 位十六进制摘要。",
   sha256_unavailable: "当前环境无法核对 SHA-256，请改用本机 Chrome 或命令行。",
   header_mismatch: "首片与清单摘要不符，无法信任录制头。",
-  missing_manifest: "请选取根目录含 capture.json 的分片文件夹。",
+  missing_manifest: "请选择根目录含 capture.json 的文件夹，或含至少两个同系列 .bin 或 .part 分片的目录。",
+  manifest_present: "检测到清单文件，请确认文件名为 capture.json 并重新选择目录。",
+  ambiguous_series: "分片有重名、编号冲突或多种命名方式。请用 capture.json 指定同一次录制的分片。",
   invalid_utf8: "capture.json 需要使用 UTF-8 编码。",
   invalid_manifest: "无法解析 capture.json，请检查字段和重复的键。",
   manifest_too_large: "capture.json 不得超过 64 KiB。",
@@ -402,7 +404,7 @@ $("guide").onclick = () => {
     ...(!singleExample ? ["标题旁可切换双轨或透明示例。"] : []),
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「下载 ZIP」将每个独立片段和 JSON 报告保存在一个包里。先点「验证解码」可以把结果带进报告。ZIP 未加密，含实际录屏。",
-    "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
+    "「打开录屏」支持单个 WebM 文件或分片文件夹。有 capture.json 时按清单读取，否则需确认同一组 .bin 或 .part 分片的首尾编号。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
     "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
     "「查看报告」可输入原始毫秒数，定位不晚于该时刻的最近一帧。仅限各段首末帧之间，缺口内不推测画面。查询后，下载的报告会包含本次定位。",
     "「验证解码」使用浏览器 WebCodecs，逐段核对视频、透明度和音频的解码数量与原始时间戳。验证时不播放声音。结果仅适用于当前输入，无法证明与丢失的原片完全一致。",
@@ -681,13 +683,24 @@ async function analyze(missing, file, initialPrefix = false) {
     }
     markSlots();
     const action = !load ? "simulate" : folder ? "folder" : "load";
-    const result = await request(action, {chunks, entries: file?.entries, missing});
+    const survey = file?.entries && !file.bounds &&
+      !file.entries.some(([name]) => name === "capture.json");
+    // A directory without a manifest sends names only until the user
+    // confirms which slots existed in the original recording.
+    const result = survey ? await request("survey", {
+      names: file.entries.map(([name]) => name).filter(name => !name.includes("/"))
+    }) : await request(action, {chunks, entries:file?.entries, bounds:file?.bounds, missing});
     if (version !== generation) return;
     if (result.error) {
       clearPlayer("未读入录屏");
       $("summary").textContent = "无法分析分片";
       notify(issues[result.error] || "读取分片失败，请检查录屏清单。");
       return;
+    }
+    if (result.series) {
+      clearPlayer("等待确认分片编号");
+      $("summary").textContent = "尚未读取录屏";
+      return confirmSeries(file, result.series, version);
     }
     report = result.report;
     render();
@@ -699,6 +712,73 @@ async function analyze(missing, file, initialPrefix = false) {
     $("summary").textContent = "无法分析录屏";
     notify("浏览器无法读取输入或启动分析。请用新版 Chrome 重新打开。");
   }
+}
+function confirmSeries(file, series, version) {
+  const area = modal("确认原始分片编号");
+  const {lowest, highest, files, pattern} = series;
+  area.append(el("p", "", "未找到 capture.json。现有 " + files + " 个 " + pattern +
+    " 文件，编号从 " + lowest + " 到 " + highest + "。"));
+  area.append(el("p", "", "请按同一次录制的记录填写首尾编号，包含已丢失的首片或末片。"));
+  const form = el("form", "bounds");
+  function field(id, title) {
+    const label = el("label", "", title);
+    const input = el("input");
+    input.id = id;
+    input.inputMode = "numeric";
+    input.autocomplete = "off";
+    input.required = true;
+    input.setAttribute("aria-describedby", "rangeStatus");
+    label.append(input);
+    form.append(label);
+    return input;
+  }
+  const first = field("firstSlot", "首片编号");
+  const last = field("lastSlot", "末片编号（含）");
+  if (lowest === 0) first.value = "0";
+  const status = el("output");
+  status.id = "rangeStatus";
+  status.setAttribute("for", "firstSlot lastSlot");
+  const actions = el("div", "rangeActions");
+  const cancel = el("button", "quiet", "取消");
+  cancel.type = "button";
+  cancel.onclick = () => $("dialog").close();
+  const submit = el("button", "primary", "确认并分析");
+  submit.type = "submit";
+  actions.append(cancel, submit);
+  form.append(status, actions);
+  area.append(form);
+  function update() {
+    const a = Number(first.value), b = Number(last.value);
+    const slots = b - a + 1;
+    let error = "";
+    if (!first.value || !last.value) error = "编号从 0 开始时，末片编号比总片数少 1。";
+    else if (![first, last].every(i => /^\d{1,10}$/.test(i.value)) || Math.max(a, b) > 2147483646)
+      error = "请填写 0 到 2147483646 之间的整数编号。";
+    else if (a > lowest || b < highest) error = "编号范围需包含现有的 " + lowest + " 到 " + highest + " 号。";
+    else if (slots > 65536) error = "最多支持 65,536 个分片，含缺片。";
+    submit.disabled = Boolean(error);
+    status.classList.toggle("warning", Boolean(first.value && last.value && (error || a < lowest)));
+    status.textContent = error || "原录制共 " + slots + " 片，缺 " + (slots - files) +
+      " 个文件。" + (a < lowest ? "首片缺失，只能查看诊断。" : "空文件也会按缺片处理。");
+    return !error;
+  }
+  form.oninput = update;
+  update();
+  (first.value ? last : first).focus();
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (version !== generation || !update()) return;
+    const bounds = {first:Number(first.value), last:Number(last.value)};
+    $("dialog").close();
+    analyze([], {...file, bounds});
+  };
+  $("dialog").addEventListener("close", () => {
+    form.remove();
+    if (version !== generation) return;
+    clearPlayer("未读取分片");
+    $("summary").textContent = "已取消分析";
+    $("import").focus();
+  }, {once:true});
 }
 $("import").onclick = () => {
   const area = modal("打开本地录屏");
@@ -714,9 +794,9 @@ $("import").onclick = () => {
   }
   option("fileInput", "file", "选择 WebM 文件", "分析单个录屏或已导出的片段。");
   if ("webkitdirectory" in $("folderInput")) {
-    option("folderInput", "open", "选择分片文件夹", "按 capture.json 中的清单读取分片，标出缺失编号。");
+    option("folderInput", "open", "选择分片文件夹", "按 capture.json 读取，或确认 .bin、.part 分片的原始编号。");
   }
-  area.append(el("p", "", "支持单路 VP8 或特定 Chrome VP8 + Opus 录制，最大 256 MiB。选取文件夹时，浏览器会列出目录内文件，页面只读取清单和对应分片的内容。所有数据留在本机。"));
+  area.append(el("p", "", "支持单路 VP8 或特定 Chrome VP8 + Opus 录制，最大 256 MiB。选取文件夹时，浏览器会列出目录内文件，页面只读取清单和指定的分片。没有清单时，请选择直接放置同一组分片的文件夹。所有数据留在本机。"));
 };
 $("folderInput").onchange = () => {
   const files = Array.from($("folderInput").files);
