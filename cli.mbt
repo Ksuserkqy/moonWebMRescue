@@ -6,6 +6,7 @@ priv enum Input {
 
 ///|
 priv struct Options {
+  keep_prefix : Bool
   input : Input
   output : String?
 }
@@ -19,7 +20,7 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
   while i < args.length() {
     match args[i] {
       "--export" => export_files = true
-      "--json" => ()
+      "--json" | "--keep-prefix" => ()
       "--manifest" | "--input" | "--out-dir" => {
         guard i + 1 < args.length() &&
           !args[i + 1].is_empty() &&
@@ -48,6 +49,7 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
   }
   guard export_files || output is None else { return Err("export_required") }
   Ok({
+    keep_prefix: args.contains("--keep-prefix"),
     input: input.unwrap_or(Manifest("fixtures/capture.json")),
     output: if export_files {
       Some(output.unwrap_or("."))
@@ -62,12 +64,13 @@ fn help() -> Unit {
   let usage =
     #|WebMRescue · VP8 单视频轨录屏恢复
     #|
-    #|moon run . -- [--manifest capture.json | --input clip.webm] [--json]
+    #|moon run . -- [--manifest capture.json | --input clip.webm] [--json] [--keep-prefix]
     #|              [--export [--out-dir DIR]]
     #|
     #|默认只分析 fixtures/capture.json，不写文件。
     #|--manifest  使用清单所在目录下的编号分片，空文件视为缺片。
     #|--input     将一个 WebM 文件作为单个连续区间。
+    #|--keep-prefix  额外保留流式视频簇断点前完整、可验证的块。
     #|--json      只输出 JSON 报告（不含本地路径或视频内容）。
     #|--export    导出 recovered-1.webm 等文件，遇到重名停止。
     #|--out-dir   指定导出目录，默认是当前工作目录。

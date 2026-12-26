@@ -40,13 +40,13 @@ def joined(work, strict):
     return items, "decode_failed" if decode.returncode else "decoded"
 
 
-def measure(name, loss, work, original, verified):
+def measure(name, loss, work, original, verified, with_prefix):
     """Count matches as multisets, so repeated packets never earn extra credit."""
     known = Counter(original)
     target = Counter(verified)
-    assert target <= known
+    assert target <= Counter(with_prefix) <= known
     row = {"capture": name, "missing": loss, "source": len(original),
-           "verified": len(verified)}
+           "verified": len(verified), "prefix_verified": len(with_prefix)}
     for mode in ["copy", "discard"]:
         frames, status = joined(work, mode == "discard")
         result = Counter(frames)
@@ -80,7 +80,13 @@ def cases(root):
                         "-f", "null", "-"], check=True)
         retained.extend(packets(output))
     assert retained == original[:10] + original[15:]
-    yield measure("original", 2, work, original, retained)
+    # The baseline capture uses finite clusters. The flag must be a no-op.
+    subprocess.run(["node", str(CLI), "--manifest", "capture.json", "--keep-prefix",
+                    "--export", "--out-dir", "prefix"], cwd=work, check=True, stdout=subprocess.DEVNULL)
+    assert sorted(p.name for p in (work / "prefix").iterdir()) == ["recovered-1.webm", "recovered-2.webm"]
+    for path in (work / "prefix").iterdir():
+        assert path.read_bytes() == (work / path.name).read_bytes()
+    yield measure("original", 2, work, original, retained, retained)
     for name in ["opaque", "alpha", "voyage"]:
         folder = fixture / "chrome" / name
         control = reference(folder, root / (name + ".webm"))
@@ -88,11 +94,14 @@ def cases(root):
         for index in [None, *range(len(control[0]))]:
             work = root / f"{name}-{index}"
             retained = check_case(folder, work, control, index)
-            yield measure(name, index, work, original, retained)
+            plus = check_case(folder, root / f"{name}-{index}-prefix", control, index, True)
+            yield measure(name, index, work, original, retained, plus)
 
 
 def totals(rows):
     summary = {"cases": len(rows), "verified": sum(r["verified"] for r in rows),
+               "prefix_verified": sum(r["prefix_verified"] for r in rows),
+               "prefix_improved_cases": sum(r["prefix_verified"] > r["verified"] for r in rows),
                "no_output": sum(not r["verified"] for r in rows)}
     for mode in ["copy", "discard"]:
         stats = [r[mode] for r in rows]
