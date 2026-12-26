@@ -16,7 +16,7 @@ python3 tools/verify.py
 
 | 环节 | 当前固定输入的结果 |
 | --- | --- |
-| MoonBit 格式检查、静态检查与测试 | JS 全量 43 项，Native、Wasm 和 Wasm GC 各 40 项纯库与示例测试 |
+| MoonBit 格式检查、静态检查与测试 | JS 全量 46 项，Native、Wasm 和 Wasm GC 各 43 项纯库与示例测试 |
 | Node.js 集成测试 | 7 项 CLI 测试与 2 项浏览器音频时钟测试 |
 | 独立 Opus 包检查 | 3,098 组包布局与系统 libopus 对照 |
 | 五秒样例 | 25 个原始时间点中 20 帧来源与摘要一致，缺口内 5 帧均无命中。另测隐藏帧 |
@@ -92,6 +92,19 @@ python3 tools/av_check.py
 要验证另一份完整合成录制，可使用 `python3 tools/av_check.py _build/new-av`。详见[重新录制与验收](audio.md)。
 
 该模式仅支持[实测布局与同步约束](audio.md)。每段的首个视频帧必须是关键帧。连续簇可以只含音频，也可以从依赖先前画面的帧开始。断点后清空两路历史，重新找起点。双轨只保留完整簇，`--keep-prefix` 不放宽此限制。
+
+## 跨簇预测帧
+
+```sh
+moon build --target js --release
+python3 tools/continuation_check.py
+```
+
+[对照程序](../tools/continuation_check.py)用 FFmpeg 的 testsrc2 和 libvpx 在临时目录生成 6 秒 VP8 录屏，每秒 10 帧，每 20 帧一个关键帧，每簇 5 帧。12 个簇中仅 3 个能独立起播。完整输入应导出一段 60 帧的画面。如果从 500 ms 起的第二个簇丢失，则保留前 5 帧，跳过依赖中断的后续预测帧，从 2000 ms 恢复后 40 帧。
+
+清单的 00 保存头部，01 至 12 各保存一个簇。ffprobe 给出每个视频包的位置，脚本只在相邻包之间寻找标记。分别测完整输入和逐簇移除，共 13 个场景，累计 630 帧。逐段核对来源、原始字节、包时间、载荷 SHA-256 和独立 libvpx 解码后的图像摘要。另用 [MoonBit 测试](../rescue/clusters_wbtest.mbt)覆盖分片接缝、截断、长度溢出、载荷内伪标记和跨缺口依赖。
+
+实际录屏请保留原始编号和空槽。若事先把整簇无痕删除再拼成单文件，仅凭剩余结构无法证明中间是否丢失过依赖。
 
 ## 与直接拼接的对照
 
