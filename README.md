@@ -31,7 +31,10 @@ moon test
 moon run . -- --manifest fixtures/chrome/opaque/capture.json
 moon build --target js --release
 python3 tools/browser_check.py --all-gaps
+python3 tools/browser_check.py fixtures/chrome/alpha --all-gaps
 ```
+
+第二组实录包含动态透明度。Chrome 可能在普通视频上也标记 AlphaMode，因此 `video.alpha_mode` 只反映头部声明，`clusters[].alpha` 表示已验证配对的附加块。透明录制仅支持实测的 Chrome VP8 BlockGroup 布局，每帧一个 Block 和一个 ID 为 1 的 BlockAdditional。两路 VP8 都要从关键帧起播，后续 ReferenceBlock 的原始整数必须匹配前一帧时间戳。测试额外用 libvpx 独立解码并逐帧对比透明度平面。参见 [WebM 透明度设计](https://wiki.webmproject.org/alpha-channel)。
 
 ## 分析自己的录屏
 
@@ -83,7 +86,7 @@ let first : Bytes? = plan.output(0)
 
 [io.mbt](io.mbt) 读取清单或单文件，[main.mbt](main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、单路 VP8 轨道及尺寸。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
 
-支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock、单路 VP8 视频。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`；文件末尾无法证明原录制是否还有更多内容。首块须为零偏移关键帧，块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。暂不处理音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
+支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock 或上述透明 BlockGroup、单路 VP8 视频。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`；文件末尾无法证明原录制是否还有更多内容。首块须为零偏移关键帧，块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。暂不处理音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照请按上节进行。
 
 实现参考 [RFC 8794](https://www.rfc-editor.org/rfc/rfc8794.html)（EBML）、[RFC 9559](https://www.rfc-editor.org/rfc/rfc9559.html)（Matroska）、[RFC 6386](https://www.rfc-editor.org/rfc/rfc6386.html)（VP8）、[W3C 录制规范](https://www.w3.org/TR/mediastream-recording/)和 [WebM 容器指南](https://www.webmproject.org/docs/container/)。
 

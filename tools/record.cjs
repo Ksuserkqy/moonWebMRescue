@@ -3,11 +3,11 @@ const { chromium } = require("playwright");
 const fs = require("node:fs");
 const path = require("node:path");
 
-async function record() {
+async function record(alpha) {
   const canvas = document.createElement("canvas");
   canvas.width = 320;
   canvas.height = 180;
-  const ctx = canvas.getContext("2d", { alpha: false });
+  const ctx = canvas.getContext("2d", { alpha });
   const stream = canvas.captureStream(15);
   const recorder = new MediaRecorder(stream, {
     mimeType: "video/webm;codecs=vp8",
@@ -22,7 +22,8 @@ async function record() {
   });
   recorder.start(220);
   for (let i = 0; i < 70; i++) {
-    ctx.fillStyle = "#14272c";
+    ctx.clearRect(0, 0, 320, 180);
+    ctx.fillStyle = alpha ? "rgba(20,39,44,0.35)" : "#14272c";
     ctx.fillRect(0, 0, 320, 180);
     ctx.fillStyle = "#fc7";
     ctx.fillRect((i * 5) % 320, 50, 22, 35);
@@ -42,7 +43,7 @@ async function main() {
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
   try {
     const page = await browser.newPage();
-    const chunks = await page.evaluate(record);
+    const chunks = await page.evaluate(record, process.argv[3] === "--alpha");
     const capture = {
       mime: "video/webm;codecs=vp8", sequence_base: 0, expected_count: chunks.length,
       directory: "chunks", pattern: "NNN.bin",

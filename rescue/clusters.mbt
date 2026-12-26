@@ -6,6 +6,7 @@ priv struct Group {
   last_ms : Int32
   frames : Int32
   boundary : String
+  alpha : Bool
 }
 
 ///|
@@ -63,9 +64,24 @@ fn parse_group(
   let mut p = first
   let mut frames = 0
   let mut last_ms = previous
+  let mut alpha = false
   while p < end {
-    guard element(b, p, end) is Some(block) && block.id == 0xa3 else {
+    guard element(b, p, end) is Some(item) else {
       return reject("invalid_block")
+    }
+    guard frames == 0 || alpha == (item.id == 0xa0) else {
+      return reject("mixed_block_layout")
+    }
+    alpha = item.id == 0xa0
+    let (block, group_key) = match item.id {
+      0xa3 => (item, false)
+      0xa0 => {
+        guard alpha_block(b, item, video, last_ms) is Some(pair) else {
+          return reject("invalid_alpha_block")
+        }
+        pair
+      }
+      _ => return reject("invalid_block")
     }
     let a = block.payload
     guard block.end - a >= 4 && b[a].to_int() == 128 + video.track else {
@@ -73,8 +89,10 @@ fn parse_group(
     }
     let offset = b[a + 1].to_int() * 256 + b[a + 2].to_int()
     let flags = b[a + 3].to_int()
-    let key = (flags & 128) != 0
-    guard (flags & 0x76) == 0 else { return reject("unsupported_flags") }
+    let key = if alpha { group_key } else { (flags & 128) != 0 }
+    guard (flags & 0x76) == 0 && (!alpha || flags == 0) else {
+      return reject("unsupported_flags")
+    }
     guard frames != 0 || (offset == 0 && key) else {
       return reject("no_keyframe")
     }
@@ -87,10 +105,10 @@ fn parse_group(
     }
     frames += 1
     last_ms = ms + offset
-    p = block.end
+    p = item.end
   }
   guard frames > 0 else { return reject("empty_cluster") }
-  Ok({ start, end, ms, last_ms, frames, boundary, })
+  Ok({ start, end, ms, last_ms, frames, boundary, alpha, })
 }
 
 ///|

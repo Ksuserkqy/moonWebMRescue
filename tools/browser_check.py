@@ -15,6 +15,17 @@ CLI = ROOT / "_build/js/release/build/webmrescue.js"
 MARKER = bytes.fromhex("1f43b675")
 
 
+def alpha_hashes(path):
+    """libvpx exposes the additional plane that a color-only decode may ignore."""
+    output = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-c:v", "libvpx",
+        "-i", str(path), "-vf", "alphaextract", "-fps_mode", "passthrough",
+        "-f", "framehash", "-hash", "sha256", "-",
+    ], text=True)
+    return [line.split(",")[-1].strip() for line in output.splitlines()
+            if line and not line.startswith("#")]
+
+
 def reference(folder, source):
     """Locate Cluster boundaries near independently demuxed keyframe positions."""
     chunks = sorted((folder / "chunks").glob("*.bin"))
@@ -27,7 +38,7 @@ def reference(folder, source):
     source.write_bytes(data)
     probe = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-select_streams", "v:0",
-        "-show_entries", "packet=flags,pos", "-of", "json", str(source),
+        "-show_entries", "packet=flags,pos:packet_side_data=side_data_type,block_additional_id", "-of", "json", str(source),
     ]))["packets"]
     keys = [i for i, p in enumerate(probe) if "K" in p["flags"]]
     assert keys and keys[0] == 0
@@ -42,11 +53,19 @@ def reference(folder, source):
     original = packets(source)
     groups = [(starts[i], starts[i+1], original[keys[i]:keys[i+1]])
               for i in range(len(keys) - 1)]
-    return chunks, offsets, data, groups
+    has_alpha = any(any(side.get("side_data_type") == "Matroska BlockAdditional"
+                        for side in packet.get("side_data_list", [])) for packet in probe)
+    planes = {}
+    if has_alpha:
+        decoded = alpha_hashes(source)
+        assert len(decoded) == len(original) and len(set(decoded)) > 1
+        planes = dict(zip(original, decoded))
+    print(f"control: {len(probe)} packets, {len(planes)} dynamic alpha hashes")
+    return chunks, offsets, data, groups, planes
 
 
 def check_case(folder, work, control, missing):
-    chunks, offsets, data, groups = control
+    chunks, offsets, data, groups, planes = control
     work.mkdir()
     shutil.copyfile(folder / "capture.json", work / "capture.json")
     (work / "chunks").mkdir()
@@ -76,10 +95,13 @@ def check_case(folder, work, control, missing):
                         "-i", str(path), "-f", "null", "-"], check=True)
         actual = packets(path)
         assert len(actual) == segment["frames"]
+        if planes:
+            assert alpha_hashes(path) == [planes[p] for p in actual], "alpha plane changed"
         counts.append(len(actual))
         recovered.extend(actual)
         raw = bytearray()
         for cluster in segment["clusters"]:
+            assert cluster["alpha"] == bool(planes)
             span = cluster["source"]
             start = offsets[span["first_chunk"]] + span["first_offset"]
             end = offsets[span["last_chunk"]] + span["end_offset"]
