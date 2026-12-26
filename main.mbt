@@ -1,32 +1,43 @@
 ///|
+fn describe(ms : Int32?) -> String {
+  match ms {
+    Some(value) => "\{value} ms"
+    None => "未知"
+  }
+}
+
+///|
 fn main {
-  let (runs, missing) = parts()
-  for i in missing {
+  let plan = @rescue.recover(parts())
+  let report = plan.report
+  for i in report.missing {
     println("分片 \{i} 缺失")
   }
-  guard runs.length() > 0 &&
-    runs[0].find(b"\x1a\x45\xdf\xa3") == Some(0) &&
-    !missing.contains(0) else {
-    println("缺少录制头部，无法导出")
-    return
-  }
-  guard groups(runs[0]).get(0) is Some(first) else {
-    println("首段无有效起点")
-    return
-  }
-  let header = runs[0][:first.start].to_owned()
-  for i, run in runs {
-    let valid = groups(run)
-    let mut data = header
-    let mut total = 0
-    for g in valid {
-      println("  完整视频簇从 \{g.ms} 毫秒开始，有 \{g.frames} 帧")
-      data = data + run[g.start:g.end].to_owned()
-      total += g.frames
-    }
-    if total > 0 {
-      println("片段 \{i+1} 保留 \{total} 帧")
-      export_if_requested(i + 1, data)
+  for gap in report.gaps {
+    println(
+      "跳过时间窗 [\{describe(gap.start_ms)}, \{describe(gap.resume_ms)})",
+    )
+    for d in gap.discarded {
+      println("  跳过 \{d.source.bytes} 字节（\{d.reason}）")
     }
   }
+  if report.error is Some(reason) {
+    println("无法导出（\{reason}）")
+    return
+  }
+  for i, segment in report.segments {
+    for group in segment.clusters {
+      println(
+        "  完整视频簇从 \{group.start_ms} 毫秒开始，有 \{group.frames} 帧",
+      )
+    }
+    let s = segment.source
+    println(
+      "片段 \{i+1} 保留 \{segment.frames} 帧，来源 [\{s.first_chunk}:\{s.first_offset}, \{s.last_chunk}:\{s.end_offset})",
+    )
+    if exporting() && plan.output(i) is Some(data) {
+      write_output(i + 1, data)
+    }
+  }
+  println("已通过结构校验，尚未验证解码。")
 }

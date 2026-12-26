@@ -1,1 +1,5 @@
+import {
+  "Ksuserkqy/webmrescue/rescue",
+}
+
 pkgtype(kind: "executable")

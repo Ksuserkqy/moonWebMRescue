@@ -1,0 +1,182 @@
+///|
+/// Video profile confirmed from Tracks before looking at any frame data.
+#derive(Eq, ToJson)
+pub struct Video {
+  track : Int32
+  width : Int32
+  height : Int32
+}
+
+///|
+priv struct Header {
+  end : Int32
+  video : Video
+  init : Bytes
+}
+
+///|
+fn is_webm(b : Bytes, ebml : Element) -> Bool {
+  let mut doc = false
+  ebml.id == 0x1a45dfa3 &&
+  ebml.children(b, fn(e) {
+    match e.id {
+      0x4282 => {
+        guard !doc && b[e.payload:e.end].equal_to_bytes(b"webm") else {
+          return false
+        }
+        doc = true
+        true
+      }
+      0x42f7 => e.uint(b) == Some(1)
+      0x42f2 => e.uint(b) == Some(4)
+      0x42f3 => e.uint(b) == Some(8)
+      0x4285 => e.uint(b) is Some(1..<=4)
+      _ => true
+    }
+  }) &&
+  doc
+}
+
+///|
+fn valid_info(b : Bytes, info : Element) -> Bool {
+  // The default TimestampScale is also one millisecond.
+  let mut scale = false
+  info.children(b, fn(e) {
+    guard e.id == 0x2ad7b1 else { return true }
+    guard !scale && e.uint(b) == Some(1000000) else { return false }
+    scale = true
+    true
+  })
+}
+
+///|
+fn video_track(b : Bytes, tracks : Element) -> Video? {
+  let mut entry = None
+  guard tracks.children(b, fn(e) {
+      guard e.id == 0xae else { return e.id == 0xec }
+      guard entry is None else { return false }
+      entry = Some(e)
+      true
+    }) &&
+    entry is Some(track) else {
+    return None
+  }
+  let mut number = None
+  let mut video = false
+  let mut codec = false
+  let mut dimensions = None
+  guard track.children(b, fn(e) {
+      match e.id {
+        0xd7 => {
+          guard number is None && e.uint(b) is Some(n) && n > 0 && n < 127 else {
+            return false
+          }
+          number = Some(n)
+        }
+        0x83 => {
+          guard !video && e.uint(b) == Some(1) else { return false }
+          video = true
+        }
+        0x86 => {
+          guard !codec && b[e.payload:e.end].equal_to_bytes(b"V_VP8") else {
+            return false
+          }
+          codec = true
+        }
+        0xe0 => {
+          guard dimensions is None else { return false }
+          dimensions = Some(e)
+        }
+        // ContentEncodings, TrackTimestampScale, TrackOffset, CodecDelay and Audio.
+        0x6d80 | 0x23314f | 0x537f | 0x56aa | 0xe1 => return false
+        _ => ()
+      }
+      true
+    }) &&
+    video &&
+    codec &&
+    number is Some(track_id) &&
+    dimensions is Some(settings) else {
+    return None
+  }
+  let mut w = None
+  let mut h = None
+  guard settings.children(b, fn(e) {
+      match e.id {
+        0xb0 => {
+          guard w is None && e.uint(b) is Some(n) else { return false }
+          w = Some(n)
+        }
+        0xba => {
+          guard h is None && e.uint(b) is Some(n) else { return false }
+          h = Some(n)
+        }
+        0x53c0 => return e.uint(b) == Some(0)
+        _ => ()
+      }
+      true
+    }) &&
+    w is Some(width) &&
+    h is Some(height) &&
+    width > 0 &&
+    height > 0 &&
+    width <= 16383 &&
+    height <= 16383 else {
+    return None
+  }
+  Some({ track: track_id, width, height, })
+}
+
+///|
+/// Read top-level elements in order. Never promote damaged media before the
+/// first valid random access point to initialization data.
+fn parse_header(b : Bytes, available : Int32) -> Result[Header, String] {
+  guard element(b, 0, b.length()) is Some(ebml) && is_webm(b, ebml) else {
+    return Err("invalid_ebml")
+  }
+  guard b.length() - ebml.end >= 5 &&
+    b[ebml.end:ebml.end + 4].equal_to_bytes(b"\x18\x53\x80\x67") &&
+    read_size(b, ebml.end + 4, b.length()) is Some(size) else {
+    return Err("invalid_segment")
+  }
+  if size.value is Some(n) && n < (available - size.payload).to_int64() {
+    return Err("outside_segment")
+  }
+  let mut pos = size.payload
+  let mut info = false
+  let mut tracks = None
+  while pos < b.length() {
+    if b[pos:].has_prefix(b"\x1f\x43\xb6\x75") {
+      break
+    }
+    guard element(b, pos, b.length()) is Some(e) else {
+      return Err("invalid_header")
+    }
+    match e.id {
+      0x1549a966 => {
+        guard !info && valid_info(b, e) else { return Err("invalid_info") }
+        info = true
+      }
+      0x1654ae6b => {
+        guard tracks is None else { return Err("duplicate_tracks") }
+        tracks = Some(e)
+      }
+      // SeekHead, Void, Tags and Cues are never copied to outputs.
+      0x114d9b74 | 0xec | 0x1254c367 | 0x1c53bb6b => ()
+      _ => return Err("unsupported_header")
+    }
+    pos = e.end
+  }
+  guard info && tracks is Some(t) && video_track(b, t) is Some(video) else {
+    return Err("unsupported_tracks")
+  }
+  // Unbounded Segment + Info (scale, muxer, writer). Do not retain stale
+  // durations, indexes or offsets after removing bytes from a recording.
+  let init = @buffer.Buffer()
+  init.write_bytesview(b[:ebml.end])
+  init.write_bytesview(b"\x18\x53\x80\x67\x01\xff\xff\xff\xff\xff\xff\xff")
+  init.write_bytesview(b"\x15\x49\xa9\x66\xa1\x2a\xd7\xb1\x83\x0f\x42\x40")
+  init.write_bytesview(b"\x4d\x80\x8aWebMRescue\x57\x41\x8aWebMRescue")
+  init.write_bytesview(b[t.start:t.end])
+  Ok({ end: pos, video, init: init.to_bytes(), })
+}
