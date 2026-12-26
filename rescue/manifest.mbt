@@ -1,7 +1,7 @@
 ///|
 /// A numbered capture. The directory is relative to the manifest file.
 /// One run of N characters denotes minimum zero-padding, not a maximum.
-#derive(FromJson, ToJson)
+#derive(ToJson)
 pub struct Manifest {
   mime : String
   sequence_base : Int32
@@ -37,35 +37,68 @@ pub fn parse_manifest(text : String) -> Result[Manifest, String] {
   let raw = @json.parse(text, reject_duplicate_keys=true) catch {
     _ => return Err("invalid_manifest")
   }
-  if raw is Object(fields) && fields.get("sha256") is Some(Null) {
-    return Err("invalid_sha256")
+  decode_manifest(raw)
+}
+
+///|
+/// Nested manifests follow the same rules as standalone files. Callers
+/// parsing the outer document must reject duplicate keys before decoding.
+pub impl @json.FromJson for Manifest with fn from_json(raw, path) {
+  match decode_manifest(raw) {
+    Ok(m) => m
+    Err(reason) => raise path.error(reason)
   }
-  let m : Manifest = @json.from_json(raw) catch {
+}
+
+///|
+fn decode_manifest(raw : Json) -> Result[Manifest, String] {
+  guard raw is Object(fields) &&
+    fields.get("mime") is Some(String(mime)) &&
+    fields.get("directory") is Some(String(directory)) &&
+    fields.get("pattern") is Some(String(pattern)) &&
+    fields.get("sequence_base") is Some(base) &&
+    fields.get("expected_count") is Some(count) else {
+    return Err("invalid_manifest")
+  }
+  let sequence_base : Int32 = @json.from_json(base) catch {
     _ => return Err("invalid_manifest")
   }
-  guard m.sequence_base >= 0 &&
-    m.expected_count > 0 &&
-    m.expected_count <= 65536 &&
-    m.sequence_base <= 0x7fffffff - m.expected_count else {
+  let expected_count : Int32 = @json.from_json(count) catch {
+    _ => return Err("invalid_manifest")
+  }
+  guard sequence_base >= 0 &&
+    expected_count > 0 &&
+    expected_count <= 65536 &&
+    sequence_base <= 0x7fffffff - expected_count else {
     return Err("invalid_range")
   }
-  guard safe_name(m.directory) &&
-    safe_name(m.pattern) &&
-    placeholder(m.pattern) is Some(_) else {
+  guard safe_name(directory) &&
+    safe_name(pattern) &&
+    placeholder(pattern) is Some(_) else {
     return Err("invalid_path")
   }
-  let mime = m.mime.to_lower().replace_all(old=" ", new="")
-  guard mime == "video/webm" ||
-    mime == "video/webm;codecs=vp8" ||
-    mime == "video/webm;codecs=vp8,opus" else {
+  guard mime.length() <= 65536 else { return Err("manifest_too_large") }
+  let format = mime.to_lower().replace_all(old=" ", new="")
+  guard format == "video/webm" ||
+    format == "video/webm;codecs=vp8" ||
+    format == "video/webm;codecs=vp8,opus" else {
     return Err("unsupported_mime")
   }
-  if m.sha256 is Some(values) {
-    guard values.length() == m.expected_count && values.iter().all(is_sha256) else {
-      return Err("invalid_sha256")
+  let sha256 = match fields.get("sha256") {
+    None => None
+    Some(Array(values)) if values.length() == expected_count => {
+      let digests = []
+      for value in values {
+        guard value is String(s) && is_sha256(s) else {
+          return Err("invalid_sha256")
+        }
+        digests.push(s)
+      }
+      Some(digests)
     }
+    _ => return Err("invalid_sha256")
   }
-  Ok(m)
+  Ok({ mime, directory, pattern, sequence_base, expected_count, sha256, })
 }
 
 ///|
