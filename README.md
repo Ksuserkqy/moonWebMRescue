@@ -110,7 +110,7 @@ node --test tools/cli.test.mjs
 python3 tools/verify.py
 ```
 
-需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）和 ffprobe。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、20 帧基准对照及 54 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
+需要 MoonBit、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、Opus 包对照、20 帧基准对照及 54 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。CI 还在断网 Chrome 中运行 [浏览器测试](tools/offline.test.cjs)，对照 17 种帆船输入在两种策略下的 34 份报告与对应文件字节。安装 Chrome 和 playwright-core 1.62.1 后可在一键验收完成后运行 `node tools/offline.test.cjs` 复测。
 
 ## 导出并复核
 
@@ -147,6 +147,18 @@ let first : Bytes? = plan.output(0)
 已解析的清单可调用 `manifest.recover(chunks, observed=Some(digests))`。由宿主为每个存在的槽位计算 SHA-256，缺片位置传空字符串。没有预期摘要则省略 `observed`。该接口会拒绝长度不一致或摘要缺失的观测值。
 
 [公开接口](rescue/pkg.generated.mbti)同时给出初始化数据、片段、视频簇和丢弃区的来源。字节范围左闭右开，首尾偏移分别相对于对应分片。样例第二段的范围为 `[3:900, 4:12194)`，标记的前两个字节位于 003。时间窗只使用被拒视频簇的可读时间码和下一次有效起点，无法确定的边界留空。`last_ms` 是最后一帧的时间戳，不代表播放结束时间。
+
+## 复用 Opus 包检查器
+
+[opus 包](opus/pkg.generated.mbti)是独立的纯 MoonBit 组件。在 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/opus"`。调用 `@opus.inspect_head(data[:])` 读取版本 1、映射族 0 的单声道或双声道 OpusHead。调用 `@opus.inspect_packet(data[:])` 检查普通的非自定界 Opus 包，取得帧数、每声道 48 kHz 采样数、填充长度及空帧数。两者在不满足支持范围时返回 `None`。该检查器不解码音频。
+
+```sh
+moon test opus --deny-warn
+moon build --target js --release
+python3 tools/opus_check.py
+```
+
+测试遍历 256 个 TOC 值，覆盖四种分帧方式、变长帧、连续填充及 120 毫秒上限。[独立对照](tools/opus_check.py)将 3,098 组固定种子输入交给系统 libopus 和 MoonBit，比较有效性、帧数、时长、立体声标记、空帧和填充。规范依据为 [RFC 6716 §3](https://www.rfc-editor.org/rfc/rfc6716.html#section-3) 与 [RFC 7845 §5.1](https://www.rfc-editor.org/rfc/rfc7845.html#section-5.1)。
 
 ## 损坏范围回归
 
