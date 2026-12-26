@@ -1,0 +1,117 @@
+///|
+/// Replay the public provenance, without using the engine's internal run offsets.
+fn replay(chunks : Array[Bytes], span : Source) -> Bytes raise {
+  let out = @buffer.Buffer()
+  assert_true(span.first_chunk >= 0 && span.last_chunk < chunks.length())
+  for i in span.first_chunk..<=span.last_chunk {
+    let b = chunks[i]
+    let start = if i == span.first_chunk { span.first_offset } else { 0 }
+    let end = if i == span.last_chunk { span.end_offset } else { b.length() }
+    assert_true(0 <= start && start < end && end <= b.length())
+    out.write_bytesview(b[start:end])
+  }
+  assert_eq(out.length(), span.bytes)
+  out.to_bytes()
+}
+
+///|
+fn check_plan(chunks : Array[Bytes]) -> Unit raise {
+  let plan = recover(chunks)
+  let r = plan.report
+  assert_eq(r.segments.is_empty(), r.error is Some(_))
+  assert_true(plan.output(r.segments.length()) is None)
+  let mut previous = -1
+  for index, s in r.segments {
+    let media = replay(chunks, s.source)
+    let output = plan.output(index).unwrap()
+    assert_true(output[:].has_suffix(media[:]))
+    let bytes = @buffer.Buffer()
+    let mut count = 0
+    for c in s.clusters {
+      assert_true(c.start_ms > previous && c.last_ms >= c.start_ms)
+      assert_true(c.frames > 0)
+      previous = c.last_ms
+      count += c.frames
+      bytes.write_bytesview(replay(chunks, c.source)[:])
+    }
+    assert_eq(count, s.frames)
+    assert_true(bytes.to_bytes() == media)
+    let second = recover([output])
+    assert_eq(second.report.segments.length(), 1)
+    assert_true(second.output(0) == Some(output))
+  }
+  for gap in r.gaps {
+    for d in gap.discarded {
+      ignore(replay(chunks, d.source))
+    }
+    if gap.start_ms is Some(t) && gap.resume_ms is Some(t2) {
+      assert_true(t < t2)
+    }
+  }
+}
+
+///|
+test "every single-bit mutation preserves isolation and source replay" {
+  for
+    input in [
+      head + cluster(0) + cluster(4),
+      head + live(0) + live(4),
+      alpha_header() + finite(b"\xe7\x81\x00" + pair(key, key[6:].to_owned())),
+    ] {
+    for pos in 0..<input.length() {
+      for bit in 0..<8 {
+        let data = replace(
+          input,
+          pos,
+          (input[pos].to_int() ^ (1 << bit)).to_byte(),
+        )
+        check_plan([data])
+      }
+    }
+  }
+}
+
+///|
+test "every contiguous deletion in three finite clusters with retained gap" {
+  let input = head + cluster(0) + cluster(4) + cluster(8)
+  for left in head.length()..<input.length() {
+    for right in (left + 1)..<=input.length() {
+      let chunks = [input[:left].to_owned(), b"", input[right:].to_owned()]
+      check_plan(chunks)
+      let want = []
+      for i in 0..<3 {
+        let start = head.length() + i * cluster(0).length()
+        if start + cluster(0).length() <= left || start >= right {
+          want.push(i * 4)
+        }
+      }
+      let found = []
+      for s in recover(chunks).report.segments {
+        for c in s.clusters {
+          found.push(c.start_ms)
+        }
+      }
+      assert_true(
+        found == want,
+        msg="missing byte interval [\{left}, \{right})",
+      )
+    }
+  }
+}
+
+///|
+test "all chunk sizes retain the same bytes including split header and markers" {
+  let input = head + cluster(0) + live(4) + cluster(8)
+  let original = recover([input]).output(0)
+  for step in 1..<=input.length() {
+    let chunks = []
+    let mut i = 0
+    while i < input.length() {
+      let j = (i + step).min(input.length())
+      chunks.push(input[i:j].to_owned())
+      i = j
+    }
+    check_plan(chunks)
+    assert_true(recover(chunks).output(0) == original)
+  }
+}
