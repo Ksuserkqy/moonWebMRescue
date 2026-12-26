@@ -25,7 +25,7 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   const page = await browser.newPage({offline:!live, viewport:{width:1366,height:860}});
   const requests = [], errors = [];
   page.on("request", r => {
-    if (r.url().startsWith("http")) requests.push([r.method(), r.url()]);
+    if (r.url().startsWith("http")) requests.push([r.method(), r.url().split("#")[0]]);
   });
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", e => { if (e.type() === "error") errors.push(e.text().slice(0, 100)); });
@@ -33,14 +33,20 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   if (live) {
     assert.equal(response.status(), 200);
     assert.equal(page.url(), url);
+    assert.deepEqual(requests, [["GET", url]]);
     const html = await response.body();
     const saved = await download(page, "#offline");
     assert.ok(saved.equals(html), "download must be the original public HTML");
+    // Chrome can send the download directly to its download manager. Only
+    // page-observable requests during this explicit action can appear here.
+    if (requests.length > 1) assert.deepEqual(requests.slice(1), [["GET", url + "index.html"]]);
     console.log("GET", url, response.status(), html.length, createHash("sha256").update(html).digest("hex"));
     await page.context().setOffline(true);
   } else {
     assert.ok(await page.locator("#offline").isHidden());
+    assert.deepEqual(requests, []);
   }
+  const beforeInspection = requests.slice();
   page.setDefaultTimeout(15000);
   await page.waitForFunction(() => document.querySelector("video").readyState >= 2);
   const demos = JSON.parse(await page.locator("#demo").textContent());
@@ -82,7 +88,32 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   await page.locator("#licenses").click();
   assert.match(await page.locator("#details").textContent(), /MIT License/);
   assert.deepEqual(errors, []);
-  assert.deepEqual(requests, live ? [["GET", url], ["GET", url + "index.html"]] : []);
+  assert.deepEqual(requests, beforeInspection, "media operations must not request anything");
   console.log("Original slots: 16; playback, decode, 98 → 86 → 94 → 0 → 110, save and reimport passed");
+  await page.close();
+});
+
+test("a shared Pages link opens the requested two gaps with prefix recovery", async t => {
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
+  t.after(() => browser.close());
+  const page = await browser.newPage({offline:!live, viewport:{width:390,height:844}});
+  const requests = [];
+  page.on("request", r => {
+    if (r.url().startsWith("http")) requests.push([r.method(), r.url().split("#")[0]]);
+  });
+  await page.goto(url + "#missing=3,9&prefix=1", {timeout:45000});
+  await page.context().setOffline(true);
+  await page.locator("#summary").filter({hasText:"86 帧"}).waitFor({timeout:10000});
+  assert.equal(await page.locator(".segment").count(), 3);
+  assert.ok(await page.locator("#multi").isChecked());
+  assert.ok(await page.locator("#prefix").isChecked());
+  await page.locator("#verify").click();
+  await page.locator("#validation[data-state=passed]").waitFor({timeout:15000});
+  assert.equal(await page.locator(".caption .passed").count(), 3);
+  await page.locator("#report").click();
+  const summary = JSON.parse(await download(page, "#save"));
+  assert.deepEqual(summary.report.missing, [3,9]);
+  assert.deepEqual(summary.decode.segments.map(s => s.video), [21,27,38]);
+  assert.deepEqual(requests, live ? [["GET", url]] : []);
   await page.close();
 });
