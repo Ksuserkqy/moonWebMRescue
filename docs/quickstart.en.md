@@ -8,7 +8,7 @@ When a browser recording is uploaded in numbered chunks, a missing upload can le
 
 Use recent Chrome. The demo starts with chunk 07 missing from a synthetic MediaRecorder capture. Click either segment to preview the exact exported bytes. Switch to 08, then enable the checkbox immediately above the decode status. The frame count should increase from 86 to 94. The public site contains only the sailboat sample. Processing happens in a local worker.
 
-[Two gaps](https://ksuserkqy.github.io/moonWebMRescue/#missing=3,9) yield three segments with 12, 24 and 38 frames. The report button opens a timestamp lookup. At 2000 ms there is no retained frame. At 3000 ms the most recent retained frame has a presentation timestamp of 2933 ms. Its compressed payload occupies bytes [6, 11766) of chunk 06. [Remove the first chunk](https://ksuserkqy.github.io/moonWebMRescue/#missing=0) to see why the tool refuses to export without a trusted header.
+[Two gaps](https://ksuserkqy.github.io/moonWebMRescue/#missing=3,9) yield three segments with 12, 24 and 38 frames. Use 下载 ZIP to save each recovered segment alongside the JSON report. Run 验证解码 first to include the browser’s per-segment decode checks. The report button opens a timestamp lookup. At 2000 ms there is no retained frame. At 3000 ms the most recent retained frame has a presentation timestamp of 2933 ms. Its compressed payload occupies bytes [6, 11766) of chunk 06. [Remove the first chunk](https://ksuserkqy.github.io/moonWebMRescue/#missing=0) to see why the tool refuses to export without a trusted header.
 
 ## Local use
 

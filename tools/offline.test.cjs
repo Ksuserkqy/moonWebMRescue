@@ -528,3 +528,56 @@ test("multiple missing slots keep separate runs and match actual CLI exports", a
     await small.close();
   }
 });
+
+test("keyboard ZIP download includes only the current media, trace and decode snapshot", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webmrescue-zip-"));
+  t.after(() => fs.rmSync(tmp, {recursive:true, force:true}));
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
+  t.after(() => browser.close());
+  const {page, faults} = await open(browser, 390, 844, "#missing=3,9");
+  const archive = page.locator("#archive");
+  await page.locator("#verify").click();
+  await page.locator("#validation[data-state=passed]").waitFor();
+  await page.locator("#report").click();
+  await page.locator("#traceMs").fill("3000");
+  await page.locator("#traceMs").press("Enter");
+  await page.locator(".traceAnswer").filter({hasText:"02.933"}).waitFor();
+  const summary = JSON.parse(await download(page, page.locator("#save")));
+  assert.equal(summary.trace.frame.pts_ms, 2933);
+  assert.deepEqual(summary.decode.segments.map(s => s.video), [12,24,38]);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Tab");
+  assert.ok(await archive.evaluate(button => document.activeElement === button));
+  const [file] = await Promise.all([page.waitForEvent("download"), page.keyboard.press("Enter")]);
+  assert.equal(file.suggestedFilename(), "webmrescue.zip");
+  fs.cpSync(input, tmp, {recursive:true, filter:p => !["003.bin","009.bin"].includes(path.basename(p))});
+  const cliRun = spawnSync(process.execPath, [cli, "--manifest", "capture.json", "--json",
+    "--export", "--out-dir", "files"], {cwd:tmp, encoding:"utf8"});
+  assert.equal(cliRun.status, 0, cliRun.stderr);
+  const expected = JSON.parse(cliRun.stdout);
+  assert.deepEqual(summary.report, expected.report);
+  const result = spawnSync("python3", ["-B", "-c",
+    "from archive_check import check_zip, Path; import sys; " +
+    "check_zip(Path(sys.argv[1]).read_bytes(), sys.stdin.buffer.read(), Path(sys.argv[2]))",
+    await file.path(), path.join(tmp,"files")], {cwd:path.join(root, "tools"), encoding:"utf8",
+    input:JSON.stringify({...summary, exported:expected.exported}, null, 2)});
+  assert.equal(result.status, 0, result.stderr);
+  // Change the input in the same event turn as the request. A worker reply
+  // for the previous generation must not trigger a later download.
+  const late = [];
+  page.on("download", d => late.push(d.suggestedFilename()));
+  await page.evaluate(() => {
+    document.querySelector("#archive").click();
+    document.querySelector("#slots button").click();
+  });
+  await page.locator("#summary").filter({hasText:"没有可导出"}).waitFor();
+  assert.ok(await archive.isDisabled());
+  await page.locator("#reset").click();
+  await page.locator("#summary").filter({hasText:"110 帧"}).waitFor();
+  assert.ok(await archive.isEnabled());
+  assert.deepEqual(late, []);
+  const next = await readSummary(page);
+  assert.equal(next.trace, undefined);
+  assert.equal(next.decode, undefined);
+  assert.deepEqual(faults, []);
+});

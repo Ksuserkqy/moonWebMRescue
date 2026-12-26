@@ -8,7 +8,8 @@
 
 ### 批量保存
 
-- `--export --zip` 将各段视频和报告写入同一份 ZIP。使用纯 MoonBit 写出目录和 CRC-32，独立验证归档内容、冲突保护和写入失败回滚。
+- 网页增加「下载 ZIP」。包内报告附带已完成的解码检查和帧定位，支持断网与键盘操作。
+- [#31](https://github.com/Ksuserkqy/moonWebMRescue/pull/31) `--export --zip` 将各段视频和报告写入同一份 ZIP。使用纯 MoonBit 写出目录和 CRC-32，独立验证归档内容、冲突保护和写入失败回滚。
 
 ### 导出开销
 

@@ -106,12 +106,17 @@ function startWorker() {
     worker = null;
   };
 }
-function request(action, index, chunks, entries, missing) {
+function request(action, details = {}) {
   return new Promise((resolve, reject) => {
     const id = ++task;
     pending.set(id, {resolve, reject, generation});
-    worker.postMessage({ id, action, index, chunks, entries, missing, keepPrefix: $("prefix").checked },
-      chunks ? chunks.map(data => data.buffer) : []);
+    try {
+      worker.postMessage({id, action, ...details, keepPrefix: $("prefix").checked},
+        details.chunks?.map(data => data.buffer) || []);
+    } catch (error) {
+      pending.delete(id);
+      reject(error);
+    }
   });
 }
 function notify(text) {
@@ -145,7 +150,7 @@ async function download(i, target) {
   const version = generation;
   target.disabled = true;
   try {
-    const result = await request("output", i);
+    const result = await request("output", {index: i});
     if (version === generation) saveFile(result.file, filename(i));
   } catch {
     if (version === generation) notify("无法生成下载文件，请重新打开录屏。");
@@ -263,6 +268,7 @@ function render() {
   }
   timeline();
   $("report").disabled = false;
+  archiveState();
   $("simulation").hidden = !sample;
   $("sample").hidden = sample;
 }
@@ -294,7 +300,7 @@ async function select(i, play) {
   clearPlayer("正在准备预览…");
   markSelected();
   try {
-    const result = await request("output", i);
+    const result = await request("output", {index: i});
     if (generation !== version || selection !== i) return;
     currentUrl = URL.createObjectURL(result.file);
     $("seek").min = s.start_ms;
@@ -395,6 +401,7 @@ $("guide").onclick = () => {
     "勾选「多选」后可以同时移除多个分片，再点已缺编号可以还原该片。取消多选时只保留最后选中的缺片。",
     ...(!singleExample ? ["标题旁可切换双轨或透明示例。"] : []),
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
+    "「下载 ZIP」将每个独立片段和 JSON 报告保存在一个包里。先点「验证解码」可以把结果带进报告。ZIP 未加密，含实际录屏。",
     "「打开录屏」支持单个 WebM 文件或根目录包含 capture.json 的文件夹。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
     "默认保留完整视频簇。勾选「保留断点前的完整帧」后，可额外保留从可靠关键帧开始、在断点前完整结束的流式视频块。切换到另一份录屏时恢复默认设置。",
     "「查看报告」可输入原始毫秒数，定位不晚于该时刻的最近一帧。仅限各段首末帧之间，缺口内不推测画面。查询后，下载的报告会包含本次定位。",
@@ -422,6 +429,7 @@ $("verify").onclick = async () => {
   if (verification) return $("report").click();
   const version = generation;
   $("verify").disabled = true;
+  archiveState();
   $("validation").textContent = "正在准备解码…";
   try {
     const result = await request("verify");
@@ -443,7 +451,10 @@ $("verify").onclick = async () => {
   } catch {
     if (version === generation) $("validation").textContent = "未完成解码验证，可重试";
   } finally {
-    if (version === generation) $("verify").disabled = false;
+    if (version === generation) {
+      $("verify").disabled = false;
+      archiveState();
+    }
   }
 };
 function addTrace(area) {
@@ -479,7 +490,7 @@ function addTrace(area) {
     $("dialog").scrollTop = 0;
     answer.textContent = "正在查找…";
     try {
-      const {trace} = await request("trace", ms);
+      const {trace} = await request("trace", {index: ms});
       if (generation !== version || !form.isConnected || input.value !== raw) return;
       displayedTrace = trace;
       const {frame} = trace;
@@ -560,10 +571,37 @@ $("report").onclick = () => {
   else area.append(el("p", "", "尚未逐帧验证解码。"));
   area.append(el("p", "", "JSON 文件不包含文件名、分片摘要或视频载荷。"));
 };
-$("save").onclick = () => {
+function reportJSON(exported) {
   const data = { schema_version: 1, validation: report.integrity ? "structure_and_checksums" : "structure_only",
-    error: report.error || null, report, exported: 0, trace: displayedTrace, decode: verification || undefined };
-  saveFile(new Blob([JSON.stringify(data, null, 2)], {type:"application/json"}), "webmrescue.json");
+    error: report.error || null, report, exported, trace: displayedTrace, decode: verification || undefined };
+  return JSON.stringify(data, null, 2);
+}
+$("save").onclick = () => {
+  saveFile(new Blob([reportJSON(0)], {type:"application/json"}), "webmrescue.json");
+};
+let packing = false;
+function archiveState() {
+  const target = $("archive");
+  target.disabled = !report?.segments.length || packing || $("verify").disabled;
+  target.setAttribute("aria-busy", String(packing));
+  $("archiveLabel").textContent = packing ? "打包中…" : "下载 ZIP";
+}
+$("archive").onclick = async () => {
+  if (!report?.segments.length || $("archive").disabled) return;
+  const version = generation;
+  packing = true;
+  archiveState();
+  try {
+    const {file} = await request("archive", {summary: reportJSON(report.segments.length)});
+    if (version === generation) saveFile(file, "webmrescue.zip");
+  } catch {
+    if (version === generation) notify("打包失败，请分别下载各片段和报告。");
+  } finally {
+    if (version === generation) {
+      packing = false;
+      archiveState();
+    }
+  }
 };
 function toggleSlot(index) {
   const next = omitted.includes(index) ? omitted.filter(i => i !== index) :
@@ -599,12 +637,15 @@ async function analyze(missing, file, initialPrefix = false) {
   $("benefit").textContent = "";
   selection = -1;
   report = null;
+  packing = false;
   verification = null;
   $("verify").hidden = true;
   $("validation").removeAttribute("data-state");
   notify("");
   clearPlayer("正在分析录屏…");
   $("report").disabled = true;
+  displayedTrace = undefined;
+  archiveState();
   $("summary").textContent = "正在分析录屏…";
   for (const key of ["segments", "timeline", "scale", "validation"]) $(key).replaceChildren();
   sample = isSample;
@@ -640,7 +681,7 @@ async function analyze(missing, file, initialPrefix = false) {
     }
     markSlots();
     const action = !load ? "simulate" : folder ? "folder" : "load";
-    const result = await request(action, undefined, chunks, file?.entries, missing);
+    const result = await request(action, {chunks, entries: file?.entries, missing});
     if (version !== generation) return;
     if (result.error) {
       clearPlayer("未读入录屏");

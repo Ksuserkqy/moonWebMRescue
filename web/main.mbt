@@ -5,11 +5,12 @@ extern "js" fn register(
   manifest : (String) -> String,
   inspect : (FixedArray[Bytes], Bool, FixedArray[String]) -> String,
   output : (Int32, (Bytes, Int32, Int32) -> Unit) -> Bool,
+  archive : (Bytes, (Bytes, Int32, Int32) -> Unit) -> Bool,
   trace : (Int32) -> String,
   begin : (Int32) -> Bool,
   next : ((String, Int32, Bool, Bytes, Int32, Int32) -> Unit) -> Bool,
 ) -> Unit =
-  #| (manifest, inspect, output, trace, begin, next) => { globalThis.webmRescue = { manifest, inspect, output, trace, begin, next }; }
+  #| (manifest, inspect, output, archive, trace, begin, next) => { globalThis.webmRescue = { manifest, inspect, output, archive, trace, begin, next }; }
 
 ///|
 fn failure(code : String) -> String {
@@ -66,6 +67,15 @@ fn main {
         return false
       }
       for view in [parts.header, parts.media] {
+        emit(view.data(), view.start_offset(), view.length())
+      }
+      true
+    },
+    fn(summary, emit) {
+      guard current is Some(plan) && plan.zip_parts(summary) is Some(parts) else {
+        return false
+      }
+      for view in parts {
         emit(view.data(), view.start_offset(), view.length())
       }
       true
