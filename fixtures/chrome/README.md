@@ -1,14 +1,16 @@
 # Chrome MediaRecorder 回归素材
 
-由本项目的 [Canvas 录制脚本](../../tools/record.cjs) 在 Chrome 159.0.8154.113 上生成。画面仅含本地绘制的移动矩形和帧号，无声音、桌面截图或个人录屏。录制使用 VP8、320 × 180、15 fps 请求值和 220 ms 的 `timeslice`。每次 `dataavailable` 返回的 Blob 原样保存为一个分片。计时器、调度与编码器可能改变具体边界。仓库保留一组固定输入以便复现。
+由本项目的 [Canvas 录制脚本](../../tools/record.cjs) 在 Chrome 159.0.8154.113 上生成。画面仅含本地绘制的[帆船动画](../../tools/voyage.cjs)或移动矩形和帧号，无声音、桌面截图或个人录屏。录制使用 VP8、15 fps 请求值。帆船场景使用 960 × 540、480 ms 的 `timeslice`，另两组使用 320 × 180、220 ms 的 `timeslice`。每次 `dataavailable` 返回的 Blob 原样保存为一个分片。计时器、调度与编码器可能改变具体边界。仓库保留一组固定输入以便复现。
 
 | 目录 | 输入 | 完整录制 | 临时移除 007.bin |
 | --- | --- | --- | --- |
+| voyage | 16 个分片，原创帆船动画 | 10 个簇，110 帧 | 保留 48 + 50 帧，跳过 [3352, 4188) ms |
 | opaque | 17 个分片，首片仅 1 字节 | 6 个簇，70 帧 | 保留 24 + 22 帧，跳过 [1668, 3338) ms |
 | alpha | 18 个分片，动态透明度 | 6 个簇，70 帧 | 保留 24 + 34 帧，跳过 [1668, 2501) ms |
 
 ```sh
 moon build --target js --release
+python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps
 python3 tools/browser_check.py --all-gaps
 python3 tools/browser_check.py fixtures/chrome/alpha --all-gaps
 ```
@@ -20,6 +22,8 @@ python3 tools/browser_check.py fixtures/chrome/alpha --all-gaps
 要生成第二组独立录制，可在装有 Playwright 和 Chrome 的环境执行以下命令。脚本只接受不存在的目标目录，整个运行无需访问屏幕或输入设备。
 
 ```sh
+node tools/record.cjs _build/new-voyage --voyage
+python3 tools/browser_check.py _build/new-voyage --all-gaps
 node tools/record.cjs _build/new-capture
 python3 tools/browser_check.py _build/new-capture --all-gaps
 node tools/record.cjs _build/new-alpha --alpha

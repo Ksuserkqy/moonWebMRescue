@@ -25,16 +25,18 @@ moon test
 
 ## 真实浏览器录制实验
 
-[Chrome 合成录制](fixtures/chrome/)保留 MediaRecorder 原始分片边界。第一个分片只有一个字节。完整录制可读取 70 帧，临时拿掉编号 7 后，恢复两段共 46 帧。逐个缺片测试会重新按源时间戳、压缩包摘要与原始字节检查结果。
+[三组 Chrome 合成录制](fixtures/chrome/)保留 MediaRecorder 原始分片边界。帆船场景共 16 个分片、110 帧。普通矩形样例共 17 个分片。第一个分片只有一个字节。完整录制可读取 70 帧，临时拿掉编号 7 后，恢复两段共 46 帧。逐个缺片测试会重新按源时间戳、压缩包摘要与原始字节检查结果。
 
 ```sh
+moon run . -- --manifest fixtures/chrome/voyage/capture.json
 moon run . -- --manifest fixtures/chrome/opaque/capture.json
 moon build --target js --release
+python3 tools/browser_check.py fixtures/chrome/voyage --all-gaps
 python3 tools/browser_check.py --all-gaps
 python3 tools/browser_check.py fixtures/chrome/alpha --all-gaps
 ```
 
-第二组实录包含动态透明度。Chrome 可能在普通视频上也标记 AlphaMode，因此 `video.alpha_mode` 只反映头部声明，`clusters[].alpha` 表示已验证配对的附加块。透明录制仅支持实测的 Chrome VP8 BlockGroup 布局，每帧一个 Block 和一个 ID 为 1 的 BlockAdditional。两路 VP8 都要从关键帧起播，后续 ReferenceBlock 的原始整数必须匹配前一帧时间戳。测试额外用 libvpx 独立解码并逐帧对比透明度平面。参见 [WebM 透明度设计](https://wiki.webmproject.org/alpha-channel)。
+透明矩形实录包含动态透明度。Chrome 可能在普通视频上也标记 AlphaMode，因此 `video.alpha_mode` 只反映头部声明，`clusters[].alpha` 表示已验证配对的附加块。透明录制仅支持实测的 Chrome VP8 BlockGroup 布局，每帧一个 Block 和一个 ID 为 1 的 BlockAdditional。两路 VP8 都要从关键帧起播，后续 ReferenceBlock 的原始整数必须匹配前一帧时间戳。测试额外用 libvpx 独立解码并逐帧对比透明度平面。参见 [WebM 透明度设计](https://wiki.webmproject.org/alpha-channel)。
 
 ## 分析自己的录屏
 
@@ -63,7 +65,7 @@ node --test tools/cli.test.mjs
 python3 tools/verify.py
 ```
 
-需要 MoonBit、Node.js 24、Python 3、C 编译器、FFmpeg（含 libvpx）和 ffprobe。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、20 帧基准对照及 37 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。
+需要 MoonBit、Node.js 24、Python 3、C 编译器、FFmpeg（含 libvpx）和 ffprobe。该命令仅将视频导出到临时目录，运行格式检查、JS 全量测试、Native/Wasm/Wasm GC 核心测试、CLI 集成测试、20 帧基准对照及 54 个固定 Chrome 场景。[GitHub Actions](.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，并检查公开接口。
 
 ## 导出并复核
 
