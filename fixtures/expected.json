@@ -1,0 +1,26 @@
+{
+  "missing_indices": [
+    2
+  ],
+  "discarded_incomplete_cluster_start_ms": 2000,
+  "unrecoverable_window_ms": [
+    2000,
+    3000
+  ],
+  "outputs": [
+    {
+      "file": "reference-1.webm",
+      "source_start_ms": 0,
+      "source_end_exclusive_ms": 2000,
+      "frames": 10,
+      "payload_unchanged": true
+    },
+    {
+      "file": "reference-2.webm",
+      "source_start_ms": 3000,
+      "source_end_exclusive_ms": 5000,
+      "frames": 10,
+      "payload_unchanged": true
+    }
+  ]
+}
