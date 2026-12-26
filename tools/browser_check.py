@@ -115,7 +115,7 @@ def check_case(folder, work, control, missing):
     if not expected:
         assert not (work / "export").exists()
     print(f"{folder.name}  missing={str(missing):>4}  verified={counts}")
-    return len(recovered)
+    return recovered
 
 
 def main():
