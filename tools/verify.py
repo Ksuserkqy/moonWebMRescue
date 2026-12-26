@@ -28,10 +28,11 @@ def main():
     run("moon", "check", "--deny-warn")
     run("moon", "test", "--deny-warn")
     for target in ["native", "wasm", "wasm-gc"]:
-        run("moon", "test", "rescue", "--target", target, "--deny-warn")
+        run("moon", "test", "rescue", "opus", "--target", target, "--deny-warn")
     run("moon", "run", ".")
     run("moon", "build", "--target", "js", "--release")
     run("node", "--test", "tools/cli.test.mjs")
+    run(sys.executable, "tools/opus_check.py")
     run("node", "tools/build-demo.mjs")
     with tempfile.TemporaryDirectory() as tmp:
         result = run("node", CLI, "--json", "--export", "--out-dir", tmp,
@@ -45,7 +46,7 @@ def main():
         compare(Path(tmp))
     # Includes the complete Chrome loss matrix and independent FFmpeg baselines.
     run(sys.executable, "tools/evaluate.py")
-    print("PASS  MoonBit × 4 targets · CLI · 20 reference packets · 54 Chrome scenarios")
+    print("PASS  MoonBit × 4 targets · CLI · libopus · 20 reference packets · 54 Chrome scenarios")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "Ksuserkqy/webmrescue/opus"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn inspect_head(BytesView) -> Identification?
+
+pub fn inspect_packet(BytesView) -> Packet?
+
+// Errors
+
+// Types and methods
+#derive(Eq, @json.ToJson)
+pub struct Identification {
+  channels : Int32
+  pre_skip : Int32
+  input_rate : UInt32
+  gain_q8 : Int32
+}
+
+#derive(Eq, @json.ToJson)
+pub struct Packet {
+  frames : Int32
+  samples_48k : Int32
+  stereo : Bool
+  vbr : Bool
+  empty_frames : Int32
+  padding : Int32
+}
+
+// Type aliases
+
+// Traits
