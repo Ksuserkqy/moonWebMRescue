@@ -1,8 +1,12 @@
 ///|
-/// Keep the empty slot. The first Cluster ID after the gap is split across
-/// slots 3 and 4. The library never reads the file system.
+/// Chunk 2 never arrived. The next Cluster ID straddles chunks 3 and 4.
+/// The original bounds come from the recorder, independently of arrival order.
 fn sample() -> @rescue.Recovery {
-  @rescue.recover([part0, part1, b"", part3, part4])
+  @rescue.recover_numbered(
+    [(4, part4), (1, part1), (0, part0), (3, part3)],
+    first=0,
+    last=4,
+  ).unwrap()
 }
 
 ///|

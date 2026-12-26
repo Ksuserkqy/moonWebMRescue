@@ -13,6 +13,8 @@ pub fn parse_manifest(String) -> Result[Manifest, String]
 
 pub fn recover(Array[Bytes], base? : Int32, keep_prefix? : Bool) -> Recovery
 
+pub fn recover_numbered(Array[(Int32, Bytes)], first~ : Int32, last~ : Int32, keep_prefix? : Bool) -> Result[Recovery, String]
+
 // Errors
 
 // Types and methods

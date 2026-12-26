@@ -87,7 +87,7 @@ python3 tools/gap_matrix.py --full
 
 ## 复用与边界
 
-[rescue](rescue/) 和 [opus](opus/) 是纯 MoonBit 库。前者负责连续区间、容器校验、切段、来源和按需导出，后者可独立检查 Opus 包。浏览器和命令行共享恢复库。可以从[跨目标示例](examples/trace/)开始，无需生成媒体文件即可读取帧的原始位置。
+[rescue](rescue/) 和 [opus](opus/) 是纯 MoonBit 库。前者负责连续区间、容器校验、切段、来源和按需导出，后者可独立检查 Opus 包。浏览器和命令行共享恢复库。[跨目标示例](examples/trace/)按 4、1、0、3 的顺序收到分片。将原始范围 0 到 4 传给 `recover_numbered`，库会保留 2 号缺口并拒绝重号或越界输入。测试将 65 种到达情况分别按两种策略与手工排好空槽的结果对照，检查报告、输出字节和帧来源。
 
 ```mbt
 let plan = @rescue.recover(chunks, base=0, keep_prefix=false)

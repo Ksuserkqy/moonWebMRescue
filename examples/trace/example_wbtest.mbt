@@ -33,3 +33,42 @@ test "recover and trace every packet through the public API" {
     }
   }
 }
+
+///|
+test "all subsets and arrival orders agree with explicitly placed slots" {
+  let first = 0x7fffffff - 5
+  let parts = [part0, part1, b"", part3, part4]
+  let slots = Array::make(5, b"")
+  let received : Array[(Int32, Bytes)] = []
+  let mut checked = 0
+  fn visit() -> Unit raise {
+    for keep_prefix in [false, true] {
+      let ordered = @rescue.recover(slots, base=first, keep_prefix~)
+      let plan = @rescue.recover_numbered(
+        received,
+        first~,
+        last=first + 4,
+        keep_prefix~,
+      ).unwrap()
+      assert_true(plan.report == ordered.report)
+      for i in 0..<ordered.report.segments.length() {
+        assert_true(plan.output(i) == ordered.output(i))
+      }
+      assert_true(plan.frame_at(2200) is None)
+      assert_true(plan.frame_at(3150) == ordered.frame_at(3150))
+      checked += 1
+    }
+    for i in [0, 1, 3, 4] {
+      if slots[i].is_empty() {
+        slots[i] = parts[i]
+        received.push((first + i, parts[i]))
+        visit()
+        ignore(received.pop())
+        slots[i] = b""
+      }
+    }
+  }
+  visit()
+  // (1 + 4 + 12 + 24 + 24) possible delivery histories, in two modes.
+  assert_eq(checked, 130)
+}
