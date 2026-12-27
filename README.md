@@ -43,7 +43,7 @@ moon add Ksuserkqy/webmrescue@0.3.0
 
 ## 从源码运行
 
-安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 24。完整验收要求 `moonc` 版本至少为 `1.0.0-rc1`，推荐使用最新稳定通道。默认目标为 JavaScript，运行恢复无需 FFmpeg。
+安装 [MoonBit 工具链](https://www.moonbitlang.com/download/) 和 Node.js 24。运行 `moon version --all` 查看 `moonc` 一行，要求至少为 `1.0.0-rc3`。旧版可用 `moon upgrade` 升级。默认目标为 JavaScript，运行恢复无需 FFmpeg。
 
 ```sh
 git clone https://github.com/Ksuserkqy/moonWebMRescue.git
@@ -59,6 +59,16 @@ node tools/build-demo.mjs
 
 - 默认读取[五秒样例](fixtures/capture.json)。002 刻意缺失，003 和 004 之间切开了簇标记。应跳过 [2000, 3000) ms，保留各 10 帧的两段。查询 3150 ms 命中 3000 ms 关键帧，载荷位于 004 的字节区间 [15, 4193)。
 - 用 Chrome 打开 `_build/webmrescue.html`。双轨样例缺少 07 号时保留 57 帧与 63 包音频，透明样例保留 58 帧及其透明度平面。
+
+### 快速验收
+
+另装 Python 3.10+ 和 C 编译器后，在仓库根目录运行下列命令。无需安装 FFmpeg。
+
+```sh
+python3 tools/verify.py --quick
+```
+
+[三平台 CI](.github/workflows/verify.yml) 在 Linux、macOS 和 Windows 上检查版本与格式，运行四个目标的调试和发布模式测试，构建 CLI，运行两个示例并核对缺片、时间窗和帧来源。成功时末行包含 `10 + 10 frames, 3150 ms -> 004[15:4193]`。[完整验收](docs/validation.md)另核对导出的编码数据和实际解码结果。
 
 ### 处理自己的录屏
 

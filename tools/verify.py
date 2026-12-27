@@ -1,5 +1,6 @@
 """One local/CI acceptance entry point. Never export into the working tree."""
 
+from argparse import ArgumentParser
 from decimal import Decimal
 from hashlib import sha256
 import json
@@ -31,7 +32,10 @@ def supported_compiler(version):
     stage = match[4]
     if number != (1, 0, 0):
         return number > (1, 0, 0)
-    return stage is None or bool(re.fullmatch(r"rc\.?[1-9]\d*", stage))
+    if stage is None:
+        return True
+    candidate = re.fullmatch(r"rc\.?([1-9]\d*)", stage)
+    return candidate is not None and int(candidate[1]) >= 3
 
 
 def check_toolchain():
@@ -40,7 +44,7 @@ def check_toolchain():
     for name, version in tools.items():
         print(name, version.removeprefix(name + " "), flush=True)
     if not supported_compiler(tools.get("moonc", "")):
-        sys.exit("WebMRescue requires moonc >= 1.0.0-rc1")
+        sys.exit("WebMRescue requires moonc >= 1.0.0-rc3. Run moon upgrade and check moon version --all.")
 
 
 def verify_frame_sources():
@@ -142,21 +146,43 @@ def verify_shifted_av_boundaries():
         run(sys.executable, "tools/av_check.py", tmp)
 
 
+def verify_portable():
+    """Build and run the public examples without codecs or browser dependencies."""
+    check_toolchain()
+    run("node", "--version")
+    run("moon", "fmt", "--check")
+    run("moon", "check", "--target", "all", "--deny-warn")
+    for flags in ([], ["--release"]):
+        run("moon", "test", "--target", "all", "--deny-warn", *flags)
+    run("moon", "build", "--target", "js", "--release")
+    run("moon", "run", ".")
+    run("moon", "run", "examples/trace", "--target", "wasm-gc")
+    raw = run("node", CLI, "--json", "--trace-ms", "3150", stdout=subprocess.PIPE)
+    result = json.loads(raw.stdout)
+    report = result["report"]
+    assert result["exported"] == 0 and report["missing"] == [2]
+    assert [(s["start_ms"], s["frames"]) for s in report["segments"]] == [(0, 10), (3000, 10)]
+    assert [(g["start_ms"], g["resume_ms"]) for g in report["gaps"]] == [(2000, 3000)]
+    frame = result["trace"]["frame"]
+    assert frame["pts_ms"] == 3000 and frame["key"] and frame["segment_index"] == 1
+    assert frame["source"] == dict(first_chunk=4, first_offset=15, last_chunk=4,
+                                   end_offset=4193, bytes=4178)
+    print("PASS  Debug + release, 4 targets, missing 2, 10 + 10 frames, 3150 ms -> 004[15:4193]",
+          flush=True)
+
+
 def main():
     if not __debug__:
         sys.exit("Do not disable assertions when running the validation suite")
-    check_toolchain()
-    run("node", "--version")
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--quick", action="store_true",
+                        help="run both build modes and verify the sample without FFmpeg or libopus")
+    args = parser.parse_args()
+    verify_portable()
+    if args.quick:
+        return
     version = run("ffmpeg", "-version", capture_output=True).stdout.splitlines()[0]
     print(version, flush=True)
-    run("moon", "fmt", "--check")
-    run("moon", "check", "--target", "all", "--deny-warn")
-    run("moon", "test", "--deny-warn")
-    for target in ["native", "wasm", "wasm-gc"]:
-        run("moon", "test", "--target", target, "--deny-warn")
-    run("moon", "run", ".")
-    run("moon", "run", "examples/trace")
-    run("moon", "build", "--target", "js", "--release")
     run("node", "--test", "tools/cli.test.mjs", "tools/decode.test.mjs")
     run(sys.executable, "tools/opus_check.py")
     run("node", "tools/build-demo.mjs")

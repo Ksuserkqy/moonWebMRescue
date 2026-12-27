@@ -2,6 +2,10 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
+## 未发布
+
+- 验收要求 `moonc` 至少为 `1.0.0-rc3`。新增跨平台[快速验收](docs/validation.md#快速验收)，覆盖四个目标的调试和发布模式，自动核对五秒样例的恢复结果和帧来源。
+
 ## [v0.3.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.3.0) · 2026-12-27
 
 在 MoonBit 应用中直接接收乱序分片，按原始范围恢复并追溯画面。[安装示例](MOONCAKES.md) · [与 v0.2.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.2.0...v0.3.0)
