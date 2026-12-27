@@ -20,7 +20,7 @@ Run `moon add Ksuserkqy/webmrescue@0.3.0` in your application. The [two-frame ex
 
 ## Build from source
 
-Install [MoonBit](https://www.moonbitlang.com/download/) with `moonc` 1.0.0-rc1 or newer and Node.js 24. Run the following from the project root.
+Install [MoonBit](https://www.moonbitlang.com/download/) with `moonc` 1.0.0-rc3 or newer and Node.js 24. Run the following from the project root.
 
 ```sh
 moon test --deny-warn
@@ -58,6 +58,8 @@ Supported inputs are millisecond WebM, one VP8 track, a restricted paired VP8 al
 python3 tools/verify.py
 python3 tools/gap_matrix.py --full
 ```
+
+For a check without media tools, run `python3 tools/verify.py --quick` with Python 3.10+ and a C compiler. CI runs it on Linux, macOS and Windows. It checks both debug and release builds on all four targets and verifies the missing slot, time window and frame source from the sample.
 
 The full suite also requires Python 3.10+, a C compiler, FFmpeg with libvpx, ffprobe and libopus. CI runs the core on four MoonBit targets and exercises both HTML builds in offline Chrome. The optional second command checks all 65,536 subsets of the 16-chunk synthetic sample under two recovery policies.
 

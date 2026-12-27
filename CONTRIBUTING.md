@@ -14,7 +14,7 @@
 
 ## 本地开发
 
-安装 MoonBit（`moonc` ≥ `1.0.0-rc1`）和 Node.js 24，进入仓库根目录。
+安装 MoonBit（`moonc` ≥ `1.0.0-rc3`）和 Node.js 24，进入仓库根目录。
 
 ```sh
 moon fmt

@@ -4,9 +4,19 @@
 
 以下命令均从仓库根目录运行。
 
+## 快速验收
+
+安装 MoonBit、Node.js 24、Python 3.10+ 和 C 编译器。用 `moon version --all` 查看 `moonc` 一行，低于 `1.0.0-rc3` 时请先运行 `moon upgrade`。命令行工具 `moon` 的日期版本不代表编译器版本。
+
+```sh
+python3 tools/verify.py --quick
+```
+
+Linux、macOS、Windows 的 CI 都执行这组检查。先检查版本、格式和四个目标，再分别运行调试和发布模式测试。随后构建 JS 命令行，运行默认样例和 Wasm GC 溯源示例，核对缺片 2、两段各 10 帧、缺口 [2000, 3000) ms，以及 3150 ms 命中的 004 号分片 [15, 4193) 字节。此步骤不需要浏览器或媒体解码器。
+
 ## 一键验收
 
-需要 MoonBit（`moonc` ≥ `1.0.0-rc1`）、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。如果只想验证五秒样例，可直接跳到[运行样例](#运行样例)。
+需要 MoonBit（`moonc` ≥ `1.0.0-rc3`）、Node.js 24、Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus 动态库（Ubuntu 上的 libopus0）。如果只想验证五秒样例，可直接跳到[运行样例](#运行样例)。
 
 ```sh
 python3 tools/verify.py
@@ -25,7 +35,7 @@ python3 tools/verify.py
 | Chrome 固定录制 | 54 组单视频轨输入、21 组双轨输入、22 组双轨重新分片输入 |
 | [多缺片组合](multiple-gaps.md) | 279 组，每组测试完整簇与前缀两种策略 |
 
-[GitHub Actions](../.github/workflows/verify.yml) 对每个 PR 和 main 分支运行同一命令，另用 `moon info` 核对公开接口。测试数量会随新增用例变化，任意一步失败都会中断验收。
+[GitHub Actions](../.github/workflows/verify.yml) 在每个 PR 和 main 分支的 Ubuntu 任务中运行完整验收（含快速验收），另用 `moon info` 核对公开接口。测试数量会随新增用例变化，任意一步失败都会中断验收。
 
 ### 核对发布附件
 

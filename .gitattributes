@@ -1,0 +1,5 @@
+# Keep formatter inputs and byte offsets identical across host checkouts.
+* text=auto eol=lf
+*.bin -text
+*.webm -text
+*.png -text

@@ -6,7 +6,7 @@ Recover independently playable VP8 WebM segments from numbered recorder chunks. 
 
 ## Run a two-frame example
 
-Install the [MoonBit toolchain](https://www.moonbitlang.com/download/) with `moonc` 1.0.0-rc1 or newer. Create a separate application and add the module.
+Install the [MoonBit toolchain](https://www.moonbitlang.com/download/) with `moonc` 1.0.0-rc3 or newer. Create a separate application and add the module.
 
 ```sh
 moon new --user example --name playback playback
