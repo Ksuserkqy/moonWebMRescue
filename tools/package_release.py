@@ -55,6 +55,9 @@ def test_cli(raw, folder, tmp):
     assert [s["frames"] for s in sample["report"]["segments"]] == [10, 10]
     assert sample["trace"]["frame"]["pts_ms"] == 3000
     assert json.loads(run("--trace-ms", "2200", "--json"))["trace"]["frame"] is None
+    message = run("--trace-ms", "2200").decode("utf-8")
+    assert "2200 ms 位于跳过的时间窗 [2000 ms, 3000 ms)" in message
+    assert "[1:6375, 1:6725)" in message and "[3:0, 3:900)" in message
     numbered = ["--chunks", "fixtures/chunks", "--range", "0:4"]
     assert json.loads(run(*numbered, *args)) == sample
     files = tmp / "files"

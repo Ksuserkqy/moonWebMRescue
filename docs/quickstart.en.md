@@ -30,7 +30,7 @@ moon run examples/trace --target wasm-gc
 node tools/build-demo.mjs
 ```
 
-The CLI uses a different five-second fixture. Chunk 002 is missing. The first cluster ID after the gap spans chunks 003 and 004. Expect two ten-frame segments with a missing interval of [2000, 3000) ms. Open `_build/webmrescue.html` offline for the sailboat, audio and transparency demos.
+The CLI uses a different five-second fixture. Chunk 002 is missing. The first cluster ID after the gap spans chunks 003 and 004. Expect two ten-frame segments with a missing interval of [2000, 3000) ms. Run `moon run . -- --trace-ms 2200` to see the gap and the observed byte ranges on either side. The source interval `[1:6375, 1:6725)` covers the final 350 bytes of chunk 001. Use `--json` for stable diagnostic codes. Open `_build/webmrescue.html` offline for the sailboat, audio and transparency demos.
 
 To inspect your own file or numbered capture, keep it in the ignored `private/` directory. Export requires an explicit flag. Existing output files are never overwritten.
 

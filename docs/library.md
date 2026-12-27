@@ -102,7 +102,7 @@ python3 tools/opus_check.py
 
 ## 实现与限制
 
-[io.mbt](../io.mbt) 读取清单或单文件，[main.mbt](../main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](../rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、视频尺寸与可选的 Opus 轨道。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
+[io.mbt](../io.mbt) 读取清单或单文件，[diagnostics.mbt](../diagnostics.mbt) 解释缺口和来源，[main.mbt](../main.mbt) 负责 JSON 报告和按需导出。[纯 MoonBit 核心](../rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、视频尺寸与可选的 Opus 轨道。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
 
 [录制头](../rescue/header.mbt)按 [RFC 8794 §11.2](https://www.rfc-editor.org/rfc/rfc8794.html#section-11.2) 校验七个单值字段。文档类型必须是 `webm`，EBML 读取版本为 1，最大 ID 和长度字段分别为 4、8 字节。WebM 的最低读取版本须为 1 到 4，且不能高于文档版本。允许写入方使用较高的版本号及任意字段顺序。上述数值字段省略或为空时采用[规范默认值](https://www.rfc-editor.org/rfc/rfc8794.html#section-6.1)。重复声明或版本矛盾返回 `invalid_ebml`，即使缺口后有关键帧也不导出。
 

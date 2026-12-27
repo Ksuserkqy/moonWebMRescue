@@ -149,7 +149,7 @@ fn help() -> Unit {
     #|--range     配合 --chunks，原始首号:末号，含两端和所有缺片，例如 0:4。
     #|--keep-prefix  仅单视频轨，可保留流式视频簇断点前的完整块。
     #|--print-checksummed-manifest  为可信、完整的原始分片生成带 SHA-256 的清单，仅打印。
-    #|--trace-ms  按非负整数毫秒定位原始视频帧的分片与字节范围，缺口返回空。
+    #|--trace-ms  按原始毫秒定位帧来源。命中已知缺口时提示时间窗，JSON 中帧为空。
     #|--json      只输出 JSON 报告（不含本地路径或视频内容）。
     #|--export    导出 recovered-1.webm 等文件，遇到重名停止。
     #|--zip       配合 --export，只写 webmrescue.zip，包含各段视频和 JSON 报告。

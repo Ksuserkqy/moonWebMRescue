@@ -1,99 +1,7 @@
 ///|
-fn describe(ms : Int32?) -> String {
-  match ms {
-    Some(value) => "\{value} ms"
-    None => "未知"
-  }
-}
-
-///|
-fn explain(report : @rescue.Report) -> Unit {
-  for i in report.missing {
-    println("分片 \{i} 缺失")
-  }
-  if report.integrity is Some(check) {
-    println("已按清单核对 \{check.checked} 个分片的 SHA-256。")
-    for i in check.mismatched {
-      println("分片 \{i} 摘要不符，已隔离")
-    }
-  }
-  for gap in report.gaps {
-    println(
-      "跳过时间窗 [\{describe(gap.start_ms)}, \{describe(gap.resume_ms)})",
-    )
-    for d in gap.discarded {
-      println("  跳过 \{d.source.bytes} 字节（\{d.reason}）")
-    }
-  }
-  if report.error is Some(reason) {
-    println("无法导出（\{reason}）")
-    return
-  }
-  if report.audio is Some(track) {
-    println(
-      "音轨 \{track.track} 为 Opus，\{track.sample_rate} Hz，\{track.channels} 声道。",
-    )
-    if report.keep_prefix {
-      println("双轨录制仅保留完整簇。")
-    }
-  }
-  for i, segment in report.segments {
-    for group in segment.clusters {
-      if report.audio is Some(_) {
-        println(
-          "  簇从 \{group.start_ms} 毫秒开始，视频 \{group.frames} 帧，音频 \{group.audio_packets} 包",
-        )
-        continue
-      }
-      let label = if group.boundary == "prefix" {
-        "截断簇的完整前缀"
-      } else {
-        "完整视频簇"
-      }
-      println(
-        "  \{label}从 \{group.start_ms} 毫秒开始，有 \{group.frames} 帧",
-      )
-    }
-    if segment.audio is Some(audio) {
-      println(
-        "  音频 \{audio.packets} 包，从 \{audio.start_ms} ms 到 \{audio.last_ms} ms，预热至 \{audio.warmup_until_ms} ms",
-      )
-    }
-    let s = segment.source
-    println(
-      "片段 \{i+1} 保留 \{segment.frames} 帧，来源 [\{s.first_chunk}:\{s.first_offset}, \{s.last_chunk}:\{s.end_offset})",
-    )
-  }
-  println("已通过结构校验，尚未验证解码。")
-}
-
-///|
 /// Set the status without truncating a report buffered on stdout.
 extern "js" fn set_status(code : Int32) -> Unit =
   #| (code) => { process.exitCode = code; }
-
-///|
-fn show_source(label : String, s : @rescue.Source) -> Unit {
-  println(
-    "  \{label} 原始载荷 [\{s.first_chunk}:\{s.first_offset}, \{s.last_chunk}:\{s.end_offset})，\{s.bytes} 字节",
-  )
-}
-
-///|
-fn show_trace(ms : Int32, frame : @rescue.FrameTrace?) -> Unit {
-  guard frame is Some(found) else {
-    println("\{ms} ms 不在保留的首末帧范围内。")
-    return
-  }
-  let kind = if found.key { "关键帧" } else { "预测帧" }
-  println(
-    "\{ms} ms 对应片段 \{found.segment_index+1} 的 \{found.pts_ms} ms \{kind}。",
-  )
-  show_source("VP8", found.source)
-  if found.alpha is Some(plane) {
-    show_source("Alpha", plane)
-  }
-}
 
 ///|
 fn report_document(
@@ -138,9 +46,9 @@ fn respond(
   } else {
     if report is Some(value) {
       explain(value)
-    }
-    if trace is Some((ms, frame)) {
-      show_trace(ms, frame)
+      if value.error is None && trace is Some((ms, frame)) {
+        show_trace(ms, frame, value.gaps)
+      }
     }
     if status == 2 && code is Some(reason) {
       let advice = match reason {

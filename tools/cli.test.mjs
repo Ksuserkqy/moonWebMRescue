@@ -292,3 +292,45 @@ test("a bare directory requires one series and cannot silently drop known slots"
   writeFileSync(join(dir,"parts/mixed-5.bin"), "unrelated");
   assert.equal(run(dir, 2, ...bare).error, "ambiguous_series");
 });
+
+function human(cwd, status, ...args) {
+  const result = spawnSync(process.execPath, [cli, ...manifest, ...args], { cwd, encoding: "utf8" });
+  assert.equal(result.status, status, result.stderr || result.stdout);
+  assert.equal(result.stderr, "");
+  assert.ok(!result.stdout.includes(cwd));
+  return result.stdout;
+}
+
+test("human trace reports observed byte ranges and only attributes time inside a known gap", t => {
+  const dir = sandbox(t);
+  for (const ms of [2000, 2200, 2999]) {
+    const text = human(dir, 0, "--trace-ms", String(ms));
+    assert.ok(text.includes(ms + " ms 位于跳过的时间窗 [2000 ms, 3000 ms)"));
+    assert.match(text, /分片 43 缺失/);
+    assert.match(text, /视频簇被截断.*truncated_cluster.*\[42:6375, 42:6725\).*350 字节/);
+    assert.match(text, /未识别为完整元素.*unframed_bytes.*\[44:0, 44:900\).*900 字节/);
+    assert.doesNotMatch(text, /原始载荷/);
+  }
+  assert.match(human(dir, 0, "--trace-ms", "3000"), /原始载荷 \[45:15, 45:4193\)/);
+  for (const ms of [1801, 4801]) {
+    assert.match(human(dir, 0, "--trace-ms", String(ms)), /不在保留的首末帧范围内/);
+  }
+  writeFileSync(join(dir, "parts/cam-45.part"), "");
+  const tail = human(dir, 0, "--trace-ms", "2200");
+  assert.doesNotMatch(tail, /位于跳过的时间窗/);
+  assert.match(tail, /不在保留的首末帧范围内/);
+  assert.deepEqual(readdirSync(dir).sort(), ["capture.json", "parts"]);
+});
+
+test("human stop reasons preserve the stable error and suggest a safe next step", t => {
+  const dir = sandbox(t);
+  const first = join(dir, "parts/cam-41.part");
+  writeFileSync(first, "");
+  const lost = human(dir, 3, "--export", "--out-dir", "out", "--trace-ms", "3000");
+  assert.match(lost, /missing_header.*找回.*首片/);
+  assert.doesNotMatch(lost, /结构校验|原始载荷|位于跳过的时间窗/);
+  writeFileSync(first, "not a WebM file");
+  const invalid = human(dir, 3, "--export", "--zip", "--out-dir", "out");
+  assert.match(invalid, /invalid_ebml.*WebM.*录制头/);
+  assert.ok(!existsSync(join(dir, "out")));
+});
