@@ -104,6 +104,8 @@ python3 tools/opus_check.py
 
 [io.mbt](../io.mbt) 读取清单或单文件，[main.mbt](../main.mbt) 负责诊断和按需导出。[纯 MoonBit 核心](../rescue/) 将连续分片按区间合并，校验 WebM 头、时间单位、视频尺寸与可选的 Opus 轨道。只在确认边界后跳过已知长度的损坏元素，保留同一文件内损坏前后的独立片段。导出重建 Segment 和 Info，去掉失效索引和旧时长，保留原始视频簇。可用 `moon test rescue --target wasm-gc --deny-warn` 独立运行核心回归。
 
+[录制头](../rescue/header.mbt)按 [RFC 8794 §11.2](https://www.rfc-editor.org/rfc/rfc8794.html#section-11.2) 校验七个单值字段。文档类型必须是 `webm`，EBML 读取版本为 1，最大 ID 和长度字段分别为 4、8 字节。WebM 的最低读取版本须为 1 到 4，且不能高于文档版本。允许写入方使用较高的版本号及任意字段顺序。上述数值字段省略或为空时采用[规范默认值](https://www.rfc-editor.org/rfc/rfc8794.html#section-6.1)。重复声明或版本矛盾返回 `invalid_ebml`，即使缺口后有关键帧也不导出。
+
 支持毫秒时间码、已知或未知长度 Cluster、单帧 SimpleBlock 或[配对透明度 BlockGroup](validation.md#真实浏览器录制实验)、一路 VP8 视频及可选的受限 Opus 音轨。未知长度簇按子元素边界前进，遇到下一个簇、受支持的同级元数据或恰好位于完整块后的文件末尾才收束。默认在缺片处没有结束证据时整簇丢弃。报告的 `boundary` 区分 `size`、`next_cluster`、`metadata` 和 `eof`。文件末尾无法证明原录制是否还有更多内容。每段必须从关键帧起播。单视频轨每簇首块的时间偏移须为零，同一轨的块时间戳严格递增，轨道号为 1–126。当前为内存模式，最多 65,536 个槽位、共 256 MiB。音频限[实测的 Chrome Opus 布局](audio.md)，不处理其他音轨、通用 WebM 布局或索引重建。结构通过仍可能含有损坏的压缩数据，解码与逐帧对照见[验收说明](validation.md)。
 
 同一片段内相邻的 VP8 SimpleBlock 簇可以从预测帧延续解码，报告中该簇的 `starts_with_keyframe` 为 false。缺片、拒绝的簇、未识别的字节或分隔两段的元数据会清除依赖。透明度布局仍要求每簇同时从两路关键帧开始。参见[跨簇实验](validation.md#跨簇预测帧)和 [VP8 解码依赖](https://www.rfc-editor.org/rfc/rfc6386.html#section-3)。

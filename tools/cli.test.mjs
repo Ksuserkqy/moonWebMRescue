@@ -109,6 +109,26 @@ test("ZIP needs export, usable media and a new destination", t => {
   assert.ok(!existsSync(join(dir, "empty")));
 });
 
+test("incompatible WebM header blocks both export paths, including after a gap", t => {
+  const dir = sandbox(t);
+  const first = join(dir, "parts/cam-41.part");
+  const chunk = readFileSync(first);
+  const version = chunk.indexOf(Buffer.from("4287810242858102", "hex"));
+  assert.equal(version, 28);
+  // The writer declares version 2 but now requires a version 3 reader.
+  chunk[version + 7] = 3;
+  writeFileSync(first, chunk);
+  for (const options of [[], ["--zip", "--keep-prefix"]]) {
+    const data = run(dir, 3, ...manifest, "--export", "--out-dir", "out", ...options);
+    assert.equal(data.error, "invalid_ebml");
+    assert.deepEqual(data.report.missing, [43]);
+    assert.deepEqual(data.report.segments, []);
+    assert.equal(data.exported, 0);
+    assert.ok(!existsSync(join(dir, "out")));
+    assert.deepEqual(readFileSync(first), chunk);
+  }
+});
+
 test("invalid or incomplete input cannot trigger any export", t => {
   const dir = sandbox(t);
   writeFileSync(join(dir, "parts/cam-41.part"), "");
