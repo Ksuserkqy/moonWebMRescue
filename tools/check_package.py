@@ -1,6 +1,7 @@
 """Install the packaged module in a clean consumer and run the documented example."""
 
 from argparse import ArgumentParser
+import json
 from pathlib import Path
 import re
 import shutil
@@ -21,7 +22,7 @@ def moon(cwd, *args):
 def unpack(folder, version):
     moon(ROOT, "package")
     archive = ROOT / "_build/publish" / f"{MODULE.replace('/', '-')}-{version}.zip"
-    allowed = {"moon.mod", "LICENSE", "MOONCAKES.md"}
+    allowed = {"moon.mod", "LICENSE", "README.md", "MOONCAKES.md"}
     for package in ("rescue", "opus"):
         allowed.update({f"{package}/moon.pkg", f"{package}/pkg.generated.mbti"})
         allowed.update(p.relative_to(ROOT).as_posix() for p in (ROOT / package).glob("*.mbt")
@@ -41,6 +42,16 @@ def unpack(folder, version):
     print(f"Verified {len(allowed)} source, interface, test, guide and license files")
     moon(folder, "check", "--target", "all", "--deny-warn")
     moon(folder, "doc")
+    # A custom readme path can be present in the ZIP yet leave the module
+    # homepage empty. Check the resource actually emitted by the doc tool.
+    resource = folder / "_build/doc" / MODULE / "resource.json"
+    page = json.loads(resource.read_text(encoding="utf-8"))
+    readme = (folder / "README.md").read_text(encoding="utf-8")
+    if (page.get("readme_content") != readme or
+            page["meta_info"].get("readme") != "README.md" or
+            f"moon add {MODULE}@{version}" not in readme.splitlines()):
+        raise ValueError("Generated module homepage must include the versioned README")
+    print("Module homepage matches README.md and its install command")
     print("Packed library tests:", moon(folder, "test", "--deny-warn").strip())
 
 

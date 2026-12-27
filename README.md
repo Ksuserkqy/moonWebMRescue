@@ -1,8 +1,8 @@
 # WebMRescue
 
-[**打开演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [Mooncakes](https://mooncakes.io/docs/Ksuserkqy/webmrescue) · [90 秒复现](docs/demo.md) · [使用指南](docs/usage.md) · [MoonBit API](docs/library.md) · [English](docs/quickstart.en.md)
+[**打开演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [Mooncakes](https://mooncakes.io/docs/Ksuserkqy/webmrescue) · [90 秒复现](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/demo.md) · [验收清单](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#验收清单) · [使用指南](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md) · [MoonBit API](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md) · [English](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/quickstart.en.md)
 
-[![Verify](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) · [MIT](LICENSE)
+[![Verify](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) · [MIT](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/LICENSE)
 
 浏览器录屏上传到一半丢了几片，哪些画面还能独立播放？WebMRescue 用 **MoonBit** 从仍然存在的 WebM 字节中提取可独立起播的片段，保留原始时间戳。你可以追查任意保留帧来自哪个分片、哪段字节。缺失的内容不会被猜补。
 
@@ -10,7 +10,7 @@
 
 [打开帆船录屏](https://ksuserkqy.github.io/moonWebMRescue/)，直接播放缺少 07 号分片后的两段画面。点击编号切换缺片位置，再点「验证解码」。点「下载 ZIP」可一次保存全部视频段和验证报告。推荐用新版 Chrome，无需登录或上传文件。
 
-[![缺少 07 号时，帆船录屏保留 48 和 50 帧，斜纹标出被跳过的区间](docs/preview.png)](https://ksuserkqy.github.io/moonWebMRescue/)
+[![缺少 07 号时，帆船录屏保留 48 和 50 帧，斜纹标出被跳过的区间](https://raw.githubusercontent.com/Ksuserkqy/moonWebMRescue/main/docs/preview.png)](https://ksuserkqy.github.io/moonWebMRescue/)
 
 | 打开场景 | 默认可保留 | 可以继续试的操作 |
 | --- | --- | --- |
@@ -26,20 +26,20 @@
 [GitHub Releases](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 提供以下文件，均可免登录下载。
 
 - **离线网页**　用新版 Chrome 打开 `-offline.html`，可切换帆船、双轨和透明度三个合成样例，无需启动服务器。
-- **命令行**　解压 `-cli.zip`，进入含有 `webmrescue.js` 的目录，用 Node.js 24 运行 `node webmrescue.js`。包内附[五秒缺片样例与操作说明](docs/cli.md)，无需安装 MoonBit。
+- **命令行**　解压 `-cli.zip`，进入含有 `webmrescue.js` 的目录，用 Node.js 24 运行 `node webmrescue.js`。包内附[五秒缺片样例与操作说明](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/cli.md)，无需安装 MoonBit。
 - **校验文件**　把 `SHA256SUMS.txt` 和两个下载文件放在同一目录，可用 `shasum -a 256 -c SHA256SUMS.txt` 核对。
 
 ## 在 MoonBit 项目中安装
 
-在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
+已安装 `moonc` 1.0.0-rc3 或更高版本时，在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
 
 ```sh
-moon add Ksuserkqy/webmrescue@0.3.0
+moon add Ksuserkqy/webmrescue@0.3.1
 ```
 
 在调用方的 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/rescue"`。只检查 Opus 包时可单独导入 `"Ksuserkqy/webmrescue/opus"`。库没有第三方模块依赖，支持 JavaScript、Native、Wasm 和 Wasm GC。
 
-[可复制的最小程序](MOONCAKES.md)内含蓝色和橙色两帧 VP8。按 12、10 的顺序传入分片，确认原始范围为 10 到 12。程序应报告 11 号缺失，得到从 0 和 1000 毫秒开始的两段，1000 毫秒的画面来自 12 号。无需下载媒体或安装 FFmpeg。
+[可复制的最小程序](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/MOONCAKES.md)内含蓝色和橙色两帧 VP8。按 12、10 的顺序传入分片，确认原始范围为 10 到 12。程序应报告 11 号缺失，得到从 0 和 1000 毫秒开始的两段，1000 毫秒的画面来自 12 号。无需下载媒体或安装 FFmpeg。
 
 ## 从源码运行
 
@@ -58,7 +58,7 @@ moon test --deny-warn
 node tools/build-demo.mjs
 ```
 
-- 默认读取[五秒样例](fixtures/capture.json)。002 刻意缺失，003 和 004 之间切开了簇标记。应跳过 [2000, 3000) ms，保留各 10 帧的两段。查询 2200 ms 会显示缺口，命令行还会列出 001 末尾的 350 字节和 003 开头的 900 字节为何被跳过。查询 3150 ms 命中 3000 ms 关键帧，载荷位于 004 的字节区间 [15, 4193)。
+- 默认读取[五秒样例](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/fixtures/capture.json)。002 刻意缺失，003 和 004 之间切开了簇标记。应跳过 [2000, 3000) ms，保留各 10 帧的两段。查询 2200 ms 会显示缺口，命令行还会列出 001 末尾的 350 字节和 003 开头的 900 字节为何被跳过。查询 3150 ms 命中 3000 ms 关键帧，载荷位于 004 的字节区间 [15, 4193)。
 - 用 Chrome 打开 `_build/webmrescue.html`。双轨样例缺少 07 号时保留 57 帧与 63 包音频，透明样例保留 58 帧及其透明度平面。
 
 ### 快速验收
@@ -69,7 +69,7 @@ node tools/build-demo.mjs
 python3 tools/verify.py --quick
 ```
 
-[三平台 CI](.github/workflows/verify.yml) 在 Linux、macOS 和 Windows 上检查版本与格式，运行四个目标的调试和发布模式测试，构建 CLI，运行两个示例并核对缺片、时间窗和帧来源。成功时末行包含 `10 + 10 frames, 3150 ms -> 004[15:4193]`。[完整验收](docs/validation.md)另核对导出的编码数据和实际解码结果。
+[三平台 CI](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/.github/workflows/verify.yml) 在 Linux、macOS 和 Windows 上检查版本与格式，运行四个目标的调试和发布模式测试，构建 CLI，运行两个示例并核对缺片、时间窗和帧来源。成功时末行包含 `10 + 10 frames, 3150 ms -> 004[15:4193]`。[完整验收](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md)另核对导出的编码数据和实际解码结果。
 
 ### 处理自己的录屏
 
@@ -83,11 +83,11 @@ moon run . -- --manifest private/capture.json --export --out-dir private/result
 moon run . -- --manifest private/capture.json --export --zip --out-dir private/bundle
 ```
 
-手里只有编号分片时，在「打开录屏」中选择 `fixtures/chunks/` 即可试用。确认首号为 0，末号填 4，再点「确认并分析」。命令行可用 [`--chunks DIR --range 首号:末号`](docs/usage.md#只有编号分片时) 指定原始范围，包含所有缺失编号。示例的 `0:4` 一共五个槽位。请用录制记录确认两端，避免把实际丢失的末片当成正常结束。
+手里只有编号分片时，在「打开录屏」中选择 `fixtures/chunks/` 即可试用。确认首号为 0，末号填 4，再点「确认并分析」。命令行可用 [`--chunks DIR --range 首号:末号`](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md#只有编号分片时) 指定原始范围，包含所有缺失编号。示例的 `0:4` 一共五个槽位。请用录制记录确认两端，避免把实际丢失的末片当成正常结束。
 
 需要一次保存全部结果时，`--export --zip` 只生成 `webmrescue.zip`。其中每个 `recovered-N.webm` 都能单独打开，`webmrescue.json` 记录来源和跳过的时间窗。ZIP 未加密，含实际录屏内容。
 
-[使用指南](docs/usage.md)说明编号、空槽、分片 SHA-256、报告字段和退出码。若在传输前保存可信摘要，还能隔离结构看似正常但内容已经改变的分片。MoonBit 应用也能在[自己的 JSON 文档中嵌入清单](docs/library.md#复用-moonbit-恢复库)，复用同一套字段校验。
+[使用指南](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md)说明编号、空槽、分片 SHA-256、报告字段和退出码。若在传输前保存可信摘要，还能隔离结构看似正常但内容已经改变的分片。MoonBit 应用也能在[自己的 JSON 文档中嵌入清单](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md#复用-moonbit-恢复库)，复用同一套字段校验。
 
 ## 怎样判断恢复质量
 
@@ -95,13 +95,13 @@ moon run . -- --manifest private/capture.json --export --zip --out-dir private/b
 
 | 实验 | 验收证据 |
 | --- | --- |
-| [原始五秒样例](docs/validation.md) | 20 个保留帧的时间与压缩数据一致，缺口内 5 个查询均无命中 |
-| [导出占用](docs/validation.md#单文件导出内存) | 本机 1,200 帧单文件实验中，Node 峰值内存中位数从 199.5 MiB 降到 102.0 MiB，导出报告和视频一致 |
-| [分片目录的内存](docs/validation.md#分片目录的内存) | 本机 64 片齐全时，合并优化使 Node 峰值内存中位数下降 23.2%。缺 25、41 号时下降 10.7%，3 段共 1,022 个包与原片匹配 |
-| [跨簇预测帧](docs/validation.md#跨簇预测帧) | 6 秒录屏含 12 个簇、3 个关键帧，完整保留 60 帧。逐簇移除后只从独立关键帧恢复，13 组共核对 630 帧及解码图像 |
-| [52 个单缺片场景](docs/measurements.md) | 前缀模式有 3,413 个匹配包，未发现不匹配。FFmpeg 9.0.2 直接拼接封装有 3,477 个匹配包和 105 个不匹配包 |
-| [16 个分片的全部组合](docs/multiple-gaps.md) | 65,536 个组合分别运行两种策略，累计 1,630,208 次编码包检查全部匹配 |
-| [双轨与同步](docs/audio.md) | 固定录制的 35 个输出段核对 1,203 个视频包与 1,357 个音频包。每段从第三个音频包起逐样本核对 PCM |
+| [原始五秒样例](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md) | 20 个保留帧的时间与压缩数据一致，缺口内 5 个查询均无命中 |
+| [导出占用](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#单文件导出内存) | 本机 1,200 帧单文件实验中，Node 峰值内存中位数从 199.5 MiB 降到 102.0 MiB，导出报告和视频一致 |
+| [分片目录的内存](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#分片目录的内存) | 本机 64 片齐全时，合并优化使 Node 峰值内存中位数下降 23.2%。缺 25、41 号时下降 10.7%，3 段共 1,022 个包与原片匹配 |
+| [跨簇预测帧](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#跨簇预测帧) | 6 秒录屏含 12 个簇、3 个关键帧，完整保留 60 帧。逐簇移除后只从独立关键帧恢复，13 组共核对 630 帧及解码图像 |
+| [52 个单缺片场景](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/measurements.md) | 前缀模式有 3,413 个匹配包，未发现不匹配。FFmpeg 9.0.2 直接拼接封装有 3,477 个匹配包和 105 个不匹配包 |
+| [16 个分片的全部组合](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/multiple-gaps.md) | 65,536 个组合分别运行两种策略，累计 1,630,208 次编码包检查全部匹配 |
+| [双轨与同步](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/audio.md) | 固定录制的 35 个输出段核对 1,203 个视频包与 1,357 个音频包。每段从第三个音频包起逐样本核对 PCM |
 
 这些计数来自固定合成录制，同一帧会在不同实验中重复出现。结果不能用来估计其他录屏的恢复率。没有可信原始数据时，解码通过也无法证明内容与原片相同。
 
@@ -110,11 +110,11 @@ python3 tools/verify.py
 python3 tools/gap_matrix.py --full
 ```
 
-第一条覆盖 JS、Native、Wasm、Wasm GC，验证 CLI、独立解码和 279 组缺片组合。第二条穷举帆船样例。[核心库覆盖率](docs/validation.md#核心库覆盖率)在每次 CI 的运行摘要中按文件列出。需另装 Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus。[验收说明](docs/validation.md)提供分步命令和浏览器复测方法。每个 PR 都会运行 [CI](.github/workflows/verify.yml)，仅主分支通过后发布演示。
+第一条覆盖 JS、Native、Wasm、Wasm GC，验证 CLI、独立解码和 279 组缺片组合。第二条穷举帆船样例。[核心库覆盖率](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#核心库覆盖率)在每次 CI 的运行摘要中按文件列出。需另装 Python 3.10+、C 编译器、FFmpeg（含 libvpx）、ffprobe 和 libopus。[验收说明](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md)提供分步命令和浏览器复测方法。每个 PR 都会运行 [CI](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/.github/workflows/verify.yml)，仅主分支通过后发布演示。
 
 ## 复用与边界
 
-[rescue](rescue/) 和 [opus](opus/) 是纯 MoonBit 库。前者负责连续区间、容器校验、切段、来源和按需导出，后者可独立检查 Opus 包。浏览器和命令行共享恢复库。[跨目标示例](examples/trace/)按 4、1、0、3 的顺序收到分片。将原始范围 0 到 4 传给 `recover_numbered`，库会保留 2 号缺口并拒绝重号或越界输入。测试将 65 种到达情况分别按两种策略与手工排好空槽的结果对照，检查报告、输出字节和帧来源。
+[rescue](https://github.com/Ksuserkqy/moonWebMRescue/tree/main/rescue/) 和 [opus](https://github.com/Ksuserkqy/moonWebMRescue/tree/main/opus/) 是纯 MoonBit 库。前者负责连续区间、容器校验、切段、来源和按需导出，后者可独立检查 Opus 包。浏览器和命令行共享恢复库。[跨目标示例](https://github.com/Ksuserkqy/moonWebMRescue/tree/main/examples/trace/)按 4、1、0、3 的顺序收到分片。将原始范围 0 到 4 传给 `recover_numbered`，库会保留 2 号缺口并拒绝重号或越界输入。测试将 65 种到达情况分别按两种策略与手工排好空槽的结果对照，检查报告、输出字节和帧来源。
 
 ```mbt
 let plan = @rescue.recover(chunks, base=0, keep_prefix=false)
@@ -122,10 +122,10 @@ let frame = plan.frame_at(3150)
 let first : Bytes? = plan.output(0)
 ```
 
-支持毫秒时间基、已知或未知长度 Cluster、单路 VP8、实测的透明 BlockGroup 或受限的 Chrome VP8 + Opus 双轨布局。相邻的单轨 VP8 簇可延续预测帧，遇到缺片或损坏须从关键帧重新开始。双轨保留预热包，起点附近的声音可能与连续解码有差异。当前内存模式上限 256 MiB、65,536 个槽位。录制头的版本字段重复或自相矛盾时，报告 `invalid_ebml` 并停止导出。遇到隐藏参考帧时跳过该簇。暂不支持 VP9、AV1、任意 WebM 布局或索引重建。[接口、资源限制与格式依据](docs/library.md)列出具体约束。
+支持毫秒时间基、已知或未知长度 Cluster、单路 VP8、实测的透明 BlockGroup 或受限的 Chrome VP8 + Opus 双轨布局。相邻的单轨 VP8 簇可延续预测帧，遇到缺片或损坏须从关键帧重新开始。双轨保留预热包，起点附近的声音可能与连续解码有差异。当前内存模式上限 256 MiB、65,536 个槽位。录制头的版本字段重复或自相矛盾时，报告 `invalid_ebml` 并停止导出。遇到隐藏参考帧时跳过该簇。暂不支持 VP9、AV1、任意 WebM 布局或索引重建。[接口、资源限制与格式依据](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md)列出具体约束。
 
 ## 开发记录与许可
 
-[版本记录](CHANGELOG.md) · [实现取舍与 AI 协作](docs/engineering.md) · [提交可复现问题](CONTRIBUTING.md) · [合成样例来源](fixtures/chrome/)
+[版本记录](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/CHANGELOG.md) · [实现取舍与 AI 协作](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/engineering.md) · [提交可复现问题](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/CONTRIBUTING.md) · [合成样例来源](https://github.com/Ksuserkqy/moonWebMRescue/tree/main/fixtures/chrome/)
 
-本项目采用 [MIT 许可证](LICENSE)，可在 [OSI](https://opensource.org/license/mit) 查阅许可文本。容器与编码检查的[规范来源](docs/library.md)见库文档。命令行下载包和离线网页保留 MoonBit 核心库的 LICENSE 与 NOTICE。FFmpeg、ffprobe、libopus 用于生成合成输入或独立验收，发布包不附带这些工具。
+本项目采用 [MIT 许可证](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/LICENSE)，可在 [OSI](https://opensource.org/license/mit) 查阅许可文本。容器与编码检查的[规范来源](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md)见库文档。命令行下载包和离线网页保留 MoonBit 核心库的 LICENSE 与 NOTICE。FFmpeg、ffprobe、libopus 用于生成合成输入或独立验收，发布包不附带这些工具。
