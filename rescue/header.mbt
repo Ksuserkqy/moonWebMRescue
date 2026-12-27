@@ -17,26 +17,61 @@ priv struct Header {
 }
 
 ///|
+/// Only the EBML header uses these defaults. A writer may have a version
+/// larger than our supported reader version, so keep all 64 unsigned bits.
+fn Element::header_uint(self : Element, b : Bytes, empty : UInt64) -> UInt64? {
+  guard self.end - self.payload <= 8 else { return None }
+  guard self.end != self.payload else { return Some(empty) }
+  let mut value : UInt64 = 0
+  for i in self.payload..<self.end {
+    value = (value << 8) | b[i].to_uint64()
+  }
+  Some(value)
+}
+
+///|
+/// RFC 8794 sections 6.1 and 11.2. Check dependencies after visiting all
+/// children: DocTypeReadVersion is allowed to precede DocTypeVersion.
 fn is_webm(b : Bytes, ebml : Element) -> Bool {
-  let mut doc = false
-  ebml.id == 0x1a45dfa3 &&
-  ebml.children(b, fn(e) {
-    match e.id {
-      0x4282 => {
-        guard !doc && b[e.payload:e.end].equal_to_bytes(b"webm") else {
-          return false
+  let seen : Array[Int32] = []
+  let mut version : UInt64 = 1
+  let mut required : UInt64 = 1
+  guard ebml.id == 0x1a45dfa3 &&
+    ebml.children(b, fn(e) {
+      guard !seen.contains(e.id) else { return false }
+      match e.id {
+        0x4282 => {
+          guard b[e.payload:e.end].equal_to_bytes(b"webm") else { return false }
         }
-        doc = true
-        true
+        0x4286 => {
+          guard e.header_uint(b, 1) is Some(v) && v > 0 else { return false }
+        }
+        0x42f7 => {
+          guard e.header_uint(b, 1) == Some(1) else { return false }
+        }
+        0x42f2 => {
+          guard e.header_uint(b, 4) == Some(4) else { return false }
+        }
+        0x42f3 => {
+          guard e.header_uint(b, 8) == Some(8) else { return false }
+        }
+        0x4287 => {
+          guard e.header_uint(b, 1) is Some(v) else { return false }
+          version = v
+        }
+        0x4285 => {
+          guard e.header_uint(b, 1) is Some(v) else { return false }
+          required = v
+        }
+        // Only the seven recognized singleton fields enter this set.
+        _ => return true
       }
-      0x42f7 => e.uint(b) == Some(1)
-      0x42f2 => e.uint(b) == Some(4)
-      0x42f3 => e.uint(b) == Some(8)
-      0x4285 => e.uint(b) is Some(1..<=4)
-      _ => true
-    }
-  }) &&
-  doc
+      seen.push(e.id)
+      true
+    }) else {
+    return false
+  }
+  seen.contains(0x4282) && required >= 1 && required <= 4 && required <= version
 }
 
 ///|
