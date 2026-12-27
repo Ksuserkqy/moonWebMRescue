@@ -2,7 +2,37 @@
 
 [返回项目首页](../README.md) · [在线演示](https://ksuserkqy.github.io/moonWebMRescue/)
 
-以下命令均从仓库根目录运行。
+初次复测请先安装 Git、[MoonBit](https://www.moonbitlang.com/download/)、Node.js 24、Python 3.10+ 和 C 编译器。已有仓库可从项目根目录直接进入[快速验收](#快速验收)。
+
+## 验收清单
+
+使用同一份源码复测。先用 `git rev-parse HEAD` 记录提交，在 [Actions](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml) 中打开该提交对应的运行。复测正式版可在新目录执行以下命令。
+
+```sh
+git clone --branch v0.3.1 --depth 1 https://github.com/Ksuserkqy/moonWebMRescue.git
+cd moonWebMRescue
+git rev-parse HEAD
+moon version --all
+moon run . -- --trace-ms 2200
+moon run . -- --trace-ms 3150
+python3 tools/verify.py --quick
+```
+
+| 核对项 | 从哪里复查 | 判定依据 |
+| --- | --- | --- |
+| 1. 语言和编译器 | [核心库](../rescue/) · [Opus](../opus/) · [版本检查](../tools/test_toolchain.py) | 恢复逻辑由 MoonBit 实现。检查 `moonc` ≥ `1.0.0-rc3`，较早版本会停止验收 |
+| 2. 公开仓库与记录 | [提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [多缺片 Issue](https://github.com/Ksuserkqy/moonWebMRescue/issues/23) · [合并的 PR](https://github.com/Ksuserkqy/moonWebMRescue/pulls?q=is%3Apr+is%3Amerged) · [更新记录](../CHANGELOG.md) | 在未登录环境克隆，核对提交和改动说明 |
+| 3. 核心功能 | [模块职责](engineering.md) · [支持边界](library.md#实现与限制) | 故意缺少 002，并把簇标记拆在 003 和 004 之间。输出两段各 10 帧 |
+| 4. 安装和使用 | [项目说明](../README.md) · [使用指南](usage.md) | 在新检出的目录运行上方命令。2200 ms 无帧，3150 ms 命中 3000 ms 关键帧 |
+| 5. 持续集成 | [Verify 工作流](../.github/workflows/verify.yml) | 检查、构建和测试覆盖 Linux、macOS 和 Windows。主分支通过后部署演示 |
+| 6. 可运行示例 | [源码示例](../examples/trace/) · [独立应用](../MOONCAKES.md) | `moon run examples/trace --target wasm-gc` 可见 004 号分片中 4178 字节的帧载荷 |
+| 7. 核心路径测试 | [完整验收](#一键验收) · [覆盖率](#核心库覆盖率) · [多缺片](multiple-gaps.md) | 验证错误输入、丢失、恢复、定位和导出。独立对照时间戳、载荷、画面与音频 |
+| 8. Mooncakes | [公开模块](https://mooncakes.io/docs/Ksuserkqy/webmrescue) · [安装复测](#验证发布包) | `python3 tools/check_package.py --registry` 在新应用中安装指定版本，四个目标均运行示例 |
+| 9. 许可 | [MIT 原文](../LICENSE) · [OSI 条目](https://opensource.org/license/mit) · [样例来源](../fixtures/chrome/) | 项目与库包包含 MIT 许可。分发的 CLI 和离线页面另附 MoonBit 核心库的 LICENSE 和 NOTICE |
+
+完整对照录制只用于独立验收。恢复程序只读取清单与实际分片，不能把缺失帧补回。便于复核的原始证据包括 001 末尾的 350 字节、003 开头的 900 字节，以及重新起播关键帧的载荷范围 `[4:15, 4:4193)`。
+
+跨平台检查参考 [abc2midi 的 CI 流程](https://github.com/Milky2018/abc2midi/blob/316a1e7c4390df7617de634b6dbe50d93ce9af64/.github/workflows/stable_check.yml)（[Apache-2.0](https://github.com/Milky2018/abc2midi/blob/316a1e7c4390df7617de634b6dbe50d93ce9af64/LICENSE)），对照三个操作系统和两种构建模式。项目未引入该仓库的源码或媒体素材。WebM 的恢复正确性由本项目的分片、时间戳、编码包和独立解码实验验证。
 
 ## 快速验收
 
@@ -80,7 +110,7 @@ python3 tools/check_package.py --registry
 
 两条命令都在临时目录中创建独立应用，需 MoonBit、Node.js 24、Python 3.10+、Git 和 C 编译器。第一条使用本地 `moon package` 产物。第二条需要联网，执行 `moon add` 安装本次发布的版本。若检出的是尚未发布的新版本，只运行第一条。
 
-- [脚本](../tools/check_package.py)逐个校对本地 ZIP 中的文件名和内容，确认只分发两个库、测试、公开接口、模块清单、使用指南和 MIT 许可。解包后检查所有目标、生成文档并运行库测试。
+- [脚本](../tools/check_package.py)逐个校对本地 ZIP 中的文件名和内容，确认只分发两个库、测试、公开接口、模块清单、使用指南和 MIT 许可。解包后检查所有目标、生成文档并运行库测试。自动比对 `moon doc` 生成的模块首页和 `README.md`，避免发布成功但文档首页为空。
 - 独立应用直接使用[安装指南](../MOONCAKES.md)里的 `moon.pkg` 和 `main.mbt`，对照四个目标的实际输出。然后复制五秒样例的四个现存分片和溯源示例源码，在四个目标运行所有到达顺序与编码包溯源测试。不会复制参考文件、完整录制或预期结果。
 - CI 在每个 PR 检查本地包，无需发布权限。正式发布后可以用第二条命令验证公共仓库的版本。
 

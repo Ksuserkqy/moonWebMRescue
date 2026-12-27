@@ -2,13 +2,14 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
-## 未发布
+## [v0.3.1](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.3.1) · 2026-12-27
 
-- 命令行显示跳过的原始字节范围和中文原因。查询已知缺口时说明时间窗，缺少可信录制头时给出处理建议。保留原有 JSON 字段和退出码。
+录制头校验、命令行诊断与跨平台复现。[验收清单](docs/validation.md#验收清单) · [与 v0.3.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.3.0...v0.3.1)
 
-- 修正 WebM 录制头的版本检查。识别重复或互相矛盾的声明，拒绝使用此类头部导出，并兼容规范定义的空字段默认值。
-
-- 验收要求 `moonc` 至少为 `1.0.0-rc3`。新增跨平台[快速验收](docs/validation.md#快速验收)，覆盖四个目标的调试和发布模式，自动核对五秒样例的恢复结果和帧来源。
+- [#41](https://github.com/Ksuserkqy/moonWebMRescue/pull/41) 验收要求 `moonc` 至少为 `1.0.0-rc3`。新增跨平台[快速验收](docs/validation.md#快速验收)，覆盖四个目标的调试和发布模式，自动核对五秒样例的恢复结果和帧来源。
+- [#42](https://github.com/Ksuserkqy/moonWebMRescue/pull/42) 修正 WebM 录制头的版本检查。识别重复或互相矛盾的声明，拒绝使用此类头部导出，并兼容规范定义的空字段默认值。
+- [#43](https://github.com/Ksuserkqy/moonWebMRescue/pull/43) 命令行显示跳过的原始字节范围和中文原因。查询已知缺口时说明时间窗，缺少可信录制头时给出处理建议。保留原有 JSON 字段和退出码。
+- GitHub 和 Mooncakes 共用项目首页。分发前核对生成的文档和安装版本，独立应用继续测试[两帧最小程序](MOONCAKES.md)。
 
 ## [v0.3.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.3.0) · 2026-12-27
 

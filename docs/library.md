@@ -4,7 +4,7 @@
 
 ## 添加依赖
 
-在使用者的项目根目录执行 `moon add Ksuserkqy/webmrescue@0.3.0`，然后将所需包加入调用方的 `moon.pkg`。以下两个包可以分别使用。
+在使用者的项目根目录执行 `moon add Ksuserkqy/webmrescue@0.3.1`，然后将所需包加入调用方的 `moon.pkg`。以下两个包可以分别使用。
 
 | 导入路径 | 适用场景 |
 | --- | --- |
