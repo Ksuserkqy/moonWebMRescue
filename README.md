@@ -51,13 +51,14 @@ cd moonWebMRescue
 moon version --all
 moon check --target all --deny-warn
 moon run .
+moon run . -- --trace-ms 2200
 moon run . -- --trace-ms 3150
 moon run examples/trace --target wasm-gc
 moon test --deny-warn
 node tools/build-demo.mjs
 ```
 
-- 默认读取[五秒样例](fixtures/capture.json)。002 刻意缺失，003 和 004 之间切开了簇标记。应跳过 [2000, 3000) ms，保留各 10 帧的两段。查询 3150 ms 命中 3000 ms 关键帧，载荷位于 004 的字节区间 [15, 4193)。
+- 默认读取[五秒样例](fixtures/capture.json)。002 刻意缺失，003 和 004 之间切开了簇标记。应跳过 [2000, 3000) ms，保留各 10 帧的两段。查询 2200 ms 会显示缺口，命令行还会列出 001 末尾的 350 字节和 003 开头的 900 字节为何被跳过。查询 3150 ms 命中 3000 ms 关键帧，载荷位于 004 的字节区间 [15, 4193)。
 - 用 Chrome 打开 `_build/webmrescue.html`。双轨样例缺少 07 号时保留 57 帧与 63 包音频，透明样例保留 58 帧及其透明度平面。
 
 ### 快速验收

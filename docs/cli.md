@@ -6,11 +6,14 @@
 
 ```sh
 node webmrescue.js
+node webmrescue.js --trace-ms 2200
 node webmrescue.js --trace-ms 3150 --json
 node webmrescue.js --chunks fixtures/chunks --range 0:4 --export --zip --out-dir result
 ```
 
 第一次运行读取随包的 `fixtures/capture.json`。002 缺失，003 和 004 的交界处切开了一个视频簇标记。预期跳过 2000 到 3000 毫秒，保留两段各 10 帧的画面。查 3150 毫秒应命中 3000 毫秒的关键帧，载荷来自 004 的字节区间 [15, 4193)。
+
+查 2200 毫秒会显示已确认的跳过时间窗。报告中的 `[1:6375, 1:6725)` 表示 001 的最后 350 字节属于被截断的视频簇，`[3:0, 3:900)` 表示 003 开头还有 900 个无法识别为完整元素的字节。冒号左边是分片号，右边是片内的字节偏移，右端不计入范围。002 没有收到，工具不会为它假设字节数。
 
 最后一条命令直接读取编号目录，生成 `result/webmrescue.zip`。解压后可分别播放两段视频，并用 `webmrescue.json` 核对来源。换一个空的输出目录再试，已有文件不会被覆盖。
 
