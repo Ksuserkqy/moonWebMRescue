@@ -8,6 +8,7 @@ priv enum Input {
 ///|
 priv struct Options {
   trace_ms : Int32?
+  around_ms : Int32?
   profile : Bool
   checksums : Bool
   zip : Bool
@@ -33,6 +34,7 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
   let mut directory = None
   let mut bounds = None
   let mut trace_ms = None
+  let mut around_ms = None
   let mut output = None
   let mut export_files = false
   let mut i = 0
@@ -46,6 +48,15 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
           return Err("invalid_trace_ms")
         }
         trace_ms = Some(ms)
+        i += 1
+      }
+      "--around-ms" => {
+        guard around_ms is None &&
+          i + 1 < args.length() &&
+          decimal(args[i + 1][:]) is Some(ms) else {
+          return Err("invalid_around_ms")
+        }
+        around_ms = Some(ms)
         i += 1
       }
       "--range" => {
@@ -112,6 +123,10 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
   }
   let checksums = args.contains("--print-checksummed-manifest")
   let profile = args.contains("--loss-profile")
+  if around_ms is Some(_) &&
+    (export_files || checksums || profile || trace_ms is Some(_)) {
+    return Err("around_options")
+  }
   if profile &&
     (
       export_files ||
@@ -133,6 +148,7 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
   }
   Ok({
     trace_ms,
+    around_ms,
     profile,
     checksums,
     zip,
@@ -154,6 +170,7 @@ fn help() -> Unit {
     #|moon run . -- [--manifest capture.json | --input clip.webm] [--json] [--keep-prefix]
     #|              [--trace-ms N] [--export [--zip] [--out-dir DIR]]
     #|
+    #|moon run . -- --around-ms 2200 [--keep-prefix] [--json]
     #|moon run . -- --loss-profile [--json]
     #|moon run . -- --chunks fixtures/chunks --range 0:4 --json
     #|moon run . -- --manifest capture.json --print-checksummed-manifest
@@ -166,6 +183,7 @@ fn help() -> Unit {
     #|--loss-profile  逐一模拟再缺一片，比较两种策略。仅分析，不导出。
     #|--keep-prefix  仅单视频轨，可保留流式视频簇断点前的完整块。
     #|--print-checksummed-manifest  为可信、完整的原始分片生成带 SHA-256 的清单，仅打印。
+    #|--around-ms   只读查询严格早于、等于、晚于原始毫秒的相邻画面，可跨缺口列出来源。
     #|--trace-ms  按原始毫秒定位帧来源。命中已知缺口时提示时间窗，JSON 中帧为空。
     #|--json      只输出 JSON 报告（不含本地路径或视频内容）。
     #|--export    导出 recovered-1.webm 等文件，遇到重名停止。

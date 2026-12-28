@@ -17,6 +17,10 @@ node webmrescue.js --chunks fixtures/chunks --range 0:4 --export --zip --out-dir
 
 最后一条命令直接读取编号目录，生成 `result/webmrescue.zip`。解压后可分别播放两段视频，并用 `webmrescue.json` 核对来源。换一个空的输出目录再试，已有文件不会被覆盖。
 
+## 缺口前后有什么画面
+
+在解压目录执行 `node webmrescue.js --around-ms 2200`。前一帧在 1800 ms，后一帧在 3000 ms。改查 3000 时还能看到精确命中的关键帧。加 `--json` 可读出各帧的原始分片和载荷范围。查询只读，不与导出、逐片模拟或 `--trace-ms` 同用。
+
 ## 对照每个分片的影响
 
 运行 `node webmrescue.js --loss-profile`。示例本来就缺 002，若再丢 001 或 003，可保留 15 帧。若再丢 004，只能保留 10 帧。每次只额外移除一片，原文件不变。可加 `--json` 或指定自己的清单。至少两个现存分片，最多 64 个槽位，总字节数 × 现存片数 × 2 不超过 512 MiB。
