@@ -5,13 +5,14 @@ extern "js" fn register(
   manifest : (String) -> String,
   numbered : (FixedArray[String], Int32, Int32) -> String,
   inspect : (FixedArray[Bytes], Bool, FixedArray[String]) -> String,
+  profile : (FixedArray[Bytes], FixedArray[String]) -> String,
   output : (Int32, (Bytes, Int32, Int32) -> Unit) -> Bool,
   archive : (Bytes, (Bytes, Int32, Int32) -> Unit) -> Bool,
   trace : (Int32) -> String,
   begin : (Int32) -> Bool,
   next : ((String, Int32, Bool, Bytes, Int32, Int32) -> Unit) -> Bool,
 ) -> Unit =
-  #| (manifest, numbered, inspect, output, archive, trace, begin, next) => { globalThis.webmRescue = { manifest, numbered, inspect, output, archive, trace, begin, next }; }
+  #| (manifest, numbered, inspect, profile, output, archive, trace, begin, next) => { globalThis.webmRescue = { manifest, numbered, inspect, profile, output, archive, trace, begin, next }; }
 
 ///|
 fn failure(code : String) -> String {
@@ -79,6 +80,32 @@ fn main {
       current = Some(plan)
       let result : Json = { "report": @json.to_json(plan.report) }
       result.stringify()
+    },
+    // Read the original worker slots without changing the preview plan or
+    // the decoder's packet cursor, even when a simulation is active.
+    fn(raw, digests) {
+      let chunks = Array::from_fixed_array(raw)
+      let result = match manifest {
+        None => @rescue.loss_profile(chunks)
+        Some(m) => {
+          let observed = if digests.length() > 0 {
+            Some(Array::from_fixed_array(digests))
+          } else {
+            None
+          }
+          m.loss_profile(chunks, observed~)
+        }
+      }
+      match result {
+        Err(code) => failure(code)
+        Ok(profile) => {
+          let response : Json = {
+            "schema_version": 1,
+            "loss_profile": @json.to_json(profile),
+          }
+          response.stringify()
+        }
+      }
     },
     fn(i, emit) {
       guard current is Some(plan) && plan.output_parts(i) is Some(parts) else {

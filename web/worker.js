@@ -50,6 +50,10 @@ self.onmessage = async ({ data }) => {
       const info = JSON.parse(webmRescue.numbered(data.names, -1, -1));
       return self.postMessage({id, ...info});
     }
+    if (action === "profile") {
+      const result = JSON.parse(webmRescue.profile(chunks, observed));
+      return self.postMessage({id, ...result});
+    }
     if (action === "trace") {
       const frame = JSON.parse(webmRescue.trace(index));
       return self.postMessage({id, trace:{requested_ms:index, frame}});

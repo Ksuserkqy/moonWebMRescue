@@ -21,6 +21,10 @@
 
 网页只内嵌合成帆船样例。初次访问和点击「保存离线版」会请求 GitHub Pages。恢复和预览在浏览器本机进行。需要双轨与透明样例时，请使用下方完整离线版。
 
+### 看看多保留的 12 帧
+
+打开[帆船样例](https://ksuserkqy.github.io/moonWebMRescue/)，点「逐片对照」再选 12 号。两种策略分别保留 86 和 98 帧。播放器会定位到新增画面的第一帧（5.022 秒）。在报告里查 5022 毫秒，关闭前缀策略后再查一次，观察差异。对照图只做结构检查，可用「验证解码」逐帧复核当前结果。
+
 ## 直接下载
 
 [GitHub Releases](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 提供以下文件，均可免登录下载。

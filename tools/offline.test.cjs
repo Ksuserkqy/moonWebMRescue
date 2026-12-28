@@ -666,3 +666,58 @@ test("bare folders require explicit bounds and never use a nested decoy or bypas
   assert.equal(await page.locator("#firstSlot").count(), 0);
   assert.deepEqual(faults, []);
 });
+
+test("loss profile matches the CLI without replacing active media or real folder inputs", async t => {
+  const browser = await chromium.launch({channel:"chrome"});
+  t.after(() => browser.close());
+  const {page, faults} = await open(browser, 390, 820, "#missing=3,9");
+  const expected = manifest => {
+    const result = spawnSync(process.execPath, [cli, "--manifest", manifest, "--loss-profile", "--json"]);
+    assert.equal(result.status, 0);
+    return JSON.parse(result.stdout);
+  };
+  const row = page.locator("#impactRows button").first();
+  const video = () => page.locator("#video").getAttribute("src");
+  const mediaBefore = await video();
+  await page.locator("#compare").press("Enter");
+  await row.waitFor();
+  assert.equal(await row.getAttribute("data-chunk"), "12");
+  const compare = async file => assert.deepEqual(JSON.parse(await download(page, page.locator("#saveImpact"))), expected(file));
+  await compare(path.join(input, "capture.json"));
+  assert.equal(await video(), mediaBefore);
+  assert.match(await page.locator("#summary").textContent(), /74 帧/);
+  await page.selectOption("#impactSort", "number");
+  assert.equal(await row.getAttribute("data-chunk"), "0");
+  await page.selectOption("#impactSort", "gain");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await row.press("Enter");
+  await page.waitForSelector("#benefit:text('多保留 12 帧')");
+  await page.waitForFunction(() => {
+    const video = document.getElementById("video");
+    return video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - 5.022) < 0.002;
+  });
+  assert.equal(await page.locator("#slots [aria-pressed=true]").count(), 1);
+  assert.equal(await page.isChecked("#multi"), false);
+  assert.equal(await page.isVisible("#impact"), false);
+  await page.click("#verify");
+  await page.waitForSelector("#validation[data-state=passed]");
+  await page.click("#compare");
+  await page.locator("#impactRows button[data-chunk='0']").click();
+  await page.waitForSelector("#summary:text('没有可导出')");
+  await page.selectOption("#examples","av");
+  await page.waitForSelector("#summary:text('57 帧')");
+  await page.click("#compare");
+  await compare(path.join(root, "fixtures/chrome/av/capture.json"));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webm-loss-"));
+  t.after(() => fs.rmSync(tmp, {recursive:true, force:true}));
+  fs.cpSync(path.join(root,"fixtures/chunks"), path.join(tmp,"chunks"), {recursive:true});
+  const manifest = path.join(tmp,"capture.json");
+  fs.copyFileSync(path.join(root,"fixtures/capture.json"), manifest);
+  await page.setInputFiles("#folderInput", tmp);
+  await page.waitForSelector("#summary:text('20 帧')");
+  await page.click("#compare");
+  await compare(manifest);
+  assert.equal(await page.locator("#impactRows button").count(), 0);
+  assert.equal(await page.locator("#impactRows .impactRow").count(), 4);
+  assert.deepEqual(faults, []);
+});

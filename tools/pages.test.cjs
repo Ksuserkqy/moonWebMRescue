@@ -139,3 +139,25 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   assert.deepEqual(requests, live ? [["GET", url]] : []);
   await page.close();
 });
+
+test("compare voyage loss cases offline and seek directly to the first additional frame", async t => {
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
+  t.after(() => browser.close());
+  const page = await browser.newPage({offline:!live, viewport:{width:360, height:800}});
+  await page.goto(url, {waitUntil:"load", timeout:45000});
+  if (live) await page.context().setOffline(true);
+  await page.locator("#compare").click();
+  const rows = page.locator("#impactRows button");
+  await rows.first().waitFor();
+  assert.equal(await rows.count(), 16);
+  assert.equal(await rows.first().getAttribute("data-chunk"), "12");
+  await rows.first().click();
+  await page.waitForFunction(() => {
+    const video = document.getElementById("video");
+    return video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - 5.022) < 0.002;
+  }, null, {timeout:9000});
+  assert.match(await page.locator("#summary").textContent(), /98 帧/);
+  assert.equal(await page.locator("#benefit").textContent(), "多保留 12 帧");
+  await page.uncheck("#prefix");
+  await page.waitForSelector("#summary:text('86 帧')");
+});

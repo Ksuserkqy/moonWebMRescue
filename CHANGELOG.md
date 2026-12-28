@@ -4,6 +4,8 @@
 
 ## 未发布
 
+- 网页提供逐片对照图，可从合成示例直接跳到多保留的第一帧。分片目录支持只读对照并可下载与 CLI 一致的结果。
+
 - 新增 MoonBit 逐片丢失评估和 CLI `--loss-profile`。保留原有缺片，独立比较再丢一片时两种策略的结果。
 
 ## [v0.3.1](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.3.1) · 2026-12-27
