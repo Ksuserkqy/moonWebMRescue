@@ -2,11 +2,13 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
-## 未发布
+## [v0.4.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.4.0) · 2026-12-28
 
-- 网页提供逐片对照图，可从合成示例直接跳到多保留的第一帧。分片目录支持只读对照并可下载与 CLI 一致的结果。
+[体验逐片对照](https://ksuserkqy.github.io/moonWebMRescue/) · [与 v0.3.1 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.3.1...v0.4.0)
 
-- 新增 MoonBit 逐片丢失评估和 CLI `--loss-profile`。保留原有缺片，独立比较再丢一片时两种策略的结果。
+- [#46](https://github.com/Ksuserkqy/moonWebMRescue/pull/46) 网页提供逐片对照图，可从合成示例直接跳到多保留的第一帧。分片目录支持只读对照并可下载与 CLI 一致的结果。
+- [#45](https://github.com/Ksuserkqy/moonWebMRescue/pull/45) 新增 MoonBit 逐片丢失评估和 CLI `--loss-profile`。保留原有缺片，独立比较再丢一片时两种策略的结果。
+- [发布验证](docs/validation.md#核对发布附件)独立核对缺 12 号时两种策略保留的每一帧，包括原始时间、编码载荷与解码图像。
 
 ## [v0.3.1](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.3.1) · 2026-12-27
 

@@ -9,7 +9,7 @@
 使用同一份源码复测。先用 `git rev-parse HEAD` 记录提交，在 [Actions](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml) 中打开该提交对应的运行。复测正式版可在新目录执行以下命令。
 
 ```sh
-git clone --branch v0.3.1 --depth 1 https://github.com/Ksuserkqy/moonWebMRescue.git
+git clone --branch v0.4.0 --depth 1 https://github.com/Ksuserkqy/moonWebMRescue.git
 cd moonWebMRescue
 git rev-parse HEAD
 moon version --all
@@ -78,6 +78,8 @@ python3 tools/package_release.py _build/distribution
 ```
 
 [打包工具](../tools/package_release.py)按 `moon.mod` 版本号命名附件。它把已测试的 HTML 原样复制，另将 Node 命令行、说明、许可和五秒缺片样例打包。在临时目录解压后分别测试清单与无清单输入、帧定位和 ZIP 导出，独立解码并核对 20 个保留帧的原始时间与载荷。完整对照录制不会进入发布包。
+
+打包时还会核对[逐片对照演示](demo.md#验证多保留的-12-帧)。先用解压出的 CLI 找到增量最大的 12 号，再只提供剩余 15 片，分别导出两种策略的结果。对每一段单独运行 FFmpeg，按原始时间戳核对编码包与解码图像的 SHA-256。86 帧和 98 帧均须与合成录制对应画面一致，新增的 12 帧从 5.022 秒到 5.789 秒。查询 5022 毫秒时，只有纳入前缀的结果可以命中。
 
 CI 将这三个文件保存在 `WebMRescue-release` 构建产物中，不会自动发布。正式附件可从 [GitHub Releases](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 下载。
 
