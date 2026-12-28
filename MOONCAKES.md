@@ -11,7 +11,7 @@ Install the [MoonBit toolchain](https://www.moonbitlang.com/download/) with `moo
 ```sh
 moon new --user example --name playback playback
 cd playback
-moon add Ksuserkqy/webmrescue@0.3.1
+moon add Ksuserkqy/webmrescue@0.4.0
 ```
 
 Use the following contents for `cmd/main/moon.pkg`.
@@ -49,6 +49,9 @@ fn main {
   }
   let frame = plan.frame_at(1000).unwrap()
   println("frame comes from chunk \{frame.source.first_chunk}")
+  let profile = @rescue.loss_profile([blue, b"", orange], base=10).unwrap()
+  let trial = profile.trials[1]
+  println("without chunk \{trial.chunk} keep \{trial.whole.frames} frame")
 }
 ```
 
@@ -59,12 +62,14 @@ missing 11
 segment 1 starts at 0 ms
 segment 2 starts at 1000 ms
 frame comes from chunk 12
+without chunk 12 keep 1 frame
 ```
 
 ## Use your own bytes
 
 - **Numbered input** — Pass the original inclusive bounds from the recorder to `@rescue.recover_numbered`. Missing and empty chunks create gaps. Handle `Err` for invalid bounds, duplicate numbers or numbers outside the range. In production, check `plan.report.error` before exporting and handle optional results without unwrapping.
 - **Ordered input** — Use `@rescue.recover(slots, base=10)` and keep an empty `b""` slot for every missing number. Losing the first chunk stops export.
+- **Simulate one more loss** — `loss_profile` tries each present slot in turn. Slot 11 stays empty throughout the example. Losing 12 leaves just the blue frame. Check each policy's `error` before using its frame count. See [limits and input checks](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md#逐片评估丢失影响).
 - **Trusted checksums** — Use `@rescue.parse_manifest` and `manifest.recover`. Provide host-computed SHA-256 values for present chunks and empty strings for absent slots. A mismatch isolates the whole chunk.
 - **Read the result** — `plan.frame_at(ms)` returns the nearest preceding retained frame within a segment. A query in a gap returns `None`. `plan.output(0)` materializes the first WebM as bytes. `plan.output_parts(0)` and `plan.packets(0)` borrow byte views.
 - **Inspect Opus separately** — Import `"Ksuserkqy/webmrescue/opus"` to use `@opus.inspect_head` and `@opus.inspect_packet` on byte views.

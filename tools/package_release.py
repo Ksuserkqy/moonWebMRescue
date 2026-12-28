@@ -49,6 +49,7 @@ def test_cli(raw, folder, tmp):
     def run(*args):
         return subprocess.check_output(["node", "webmrescue.js", *args], cwd=cwd)
 
+    test_voyage(run, tmp)
     profile = json.loads(run("--loss-profile", "--json"))["loss_profile"]
     assert profile["missing"] == [2]
     assert [(t["chunk"], t["whole"]["frames"]) for t in profile["trials"]] == [
@@ -76,6 +77,67 @@ def test_cli(raw, folder, tmp):
         assert packets(video) == expected
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-xerror",
                         "-i", video, "-f", "null", "-"], check=True)
+
+
+def decoded_frames(path):
+    """Match both original packet identity and independently decoded pixels."""
+    hashes = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-i", path,
+        "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "framehash",
+        "-hash", "sha256", "-",
+    ], text=True)
+    pixels = [line.rsplit(",", 1)[1].strip() for line in hashes.splitlines()
+              if line and not line.startswith("#")]
+    encoded = packets(path)
+    assert len(encoded) == len(pixels)
+    return [(pts, payload, image) for (pts, payload), image in zip(encoded, pixels)]
+
+
+def test_voyage(run, tmp):
+    """Reproduce the demo's largest gain with the unpacked CLI."""
+    sample = ROOT / "fixtures/chrome/voyage"
+    profile = json.loads(run("--manifest", sample / "capture.json",
+                             "--loss-profile", "--json"))["loss_profile"]
+    best = max(profile["trials"], key=lambda t: t["prefix"]["frames"] - t["whole"]["frames"])
+    assert all(best[p].get("error") is None for p in ("whole", "prefix"))
+    assert (best["chunk"], best["whole"]["frames"], best["prefix"]["frames"]) == (12, 86, 98)
+    chunks = tmp / "survivors"
+    chunks.mkdir()
+    slots = [sample / "chunks" / f"{i:03}.bin" for i in range(16)]
+    for i, slot in enumerate(slots):
+        if i != 12:
+            (chunks / slot.name).write_bytes(slot.read_bytes())
+
+    # Only FFmpeg and ffprobe see the complete reference.
+    source = tmp / "control.webm"
+    source.write_bytes(b"".join(slot.read_bytes() for slot in slots))
+    original = decoded_frames(source)
+    assert len(original) == len({pts for pts, _, _ in original}) == 110
+
+    def verify(policy, *flags):
+        out = tmp / policy
+        result = json.loads(run("--chunks", chunks, "--range", "0:15", "--json",
+                                "--trace-ms", "5022", "--export", "--out-dir", out, *flags))
+        assert result["report"]["missing"] == [12]
+        frame = result["trace"]["frame"]
+        assert (frame["pts_ms"] if frame else None) == (5022 if policy == "prefix" else None)
+        if frame:
+            assert frame["key"] and frame["source"] == dict(
+                first_chunk=10, first_offset=22350, last_chunk=10, end_offset=47276, bytes=24926)
+        retained = []
+        for i, segment in enumerate(result["report"]["segments"], 1):
+            actual = decoded_frames(out / f"recovered-{i}.webm")
+            assert len(actual) == segment["frames"]
+            retained.extend(actual)
+        assert len(retained) == best[policy]["frames"]
+        assert retained == [f for f in original if f in retained]
+        return retained
+
+    whole = verify("whole")
+    prefix = verify("prefix", "--keep-prefix")
+    added = [f[0] for f in prefix if f not in whole]
+    assert (len(added), added[0], added[-1]) == (12, "5.022000", "5.789000")
+    print("Voyage missing 12: verified timestamps, payloads and pixels for 86 and 98 frames")
 
 
 def package(out):

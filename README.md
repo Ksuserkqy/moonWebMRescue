@@ -25,6 +25,8 @@
 
 打开[帆船样例](https://ksuserkqy.github.io/moonWebMRescue/)，点「逐片对照」再选 12 号。两种策略分别保留 86 和 98 帧。播放器会定位到新增画面的第一帧（5.022 秒）。在报告里查 5022 毫秒，关闭前缀策略后再查一次，观察差异。对照图只做结构检查，可用「验证解码」逐帧复核当前结果。
 
+[查看前六项对照图](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/comparison.png) · [复现 FFmpeg 逐帧比对](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#核对发布附件)
+
 ## 直接下载
 
 [GitHub Releases](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 提供以下文件，均可免登录下载。
@@ -38,7 +40,7 @@
 已安装 `moonc` 1.0.0-rc3 或更高版本时，在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
 
 ```sh
-moon add Ksuserkqy/webmrescue@0.3.1
+moon add Ksuserkqy/webmrescue@0.4.0
 ```
 
 在调用方的 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/rescue"`。只检查 Opus 包时可单独导入 `"Ksuserkqy/webmrescue/opus"`。库没有第三方模块依赖，支持 JavaScript、Native、Wasm 和 Wasm GC。
