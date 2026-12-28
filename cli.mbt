@@ -8,6 +8,7 @@ priv enum Input {
 ///|
 priv struct Options {
   trace_ms : Int32?
+  profile : Bool
   checksums : Bool
   zip : Bool
   keep_prefix : Bool
@@ -61,8 +62,11 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
         bounds = Some((first, last))
         i += 1
       }
-      "--json" | "--keep-prefix" | "--print-checksummed-manifest" | "--zip" =>
-        ()
+      "--loss-profile"
+      | "--json"
+      | "--keep-prefix"
+      | "--print-checksummed-manifest"
+      | "--zip" => ()
       "--manifest" | "--input" | "--chunks" | "--out-dir" => {
         guard i + 1 < args.length() &&
           !args[i + 1].is_empty() &&
@@ -107,6 +111,16 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
     return Err("export_required")
   }
   let checksums = args.contains("--print-checksummed-manifest")
+  let profile = args.contains("--loss-profile")
+  if profile &&
+    (
+      export_files ||
+      checksums ||
+      trace_ms is Some(_) ||
+      args.contains("--keep-prefix")
+    ) {
+    return Err("profile_options")
+  }
   if checksums &&
     (
       !(input is Some(Manifest(_))) ||
@@ -119,6 +133,7 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
   }
   Ok({
     trace_ms,
+    profile,
     checksums,
     zip,
     keep_prefix: args.contains("--keep-prefix"),
@@ -139,6 +154,7 @@ fn help() -> Unit {
     #|moon run . -- [--manifest capture.json | --input clip.webm] [--json] [--keep-prefix]
     #|              [--trace-ms N] [--export [--zip] [--out-dir DIR]]
     #|
+    #|moon run . -- --loss-profile [--json]
     #|moon run . -- --chunks fixtures/chunks --range 0:4 --json
     #|moon run . -- --manifest capture.json --print-checksummed-manifest
     #|
@@ -147,6 +163,7 @@ fn help() -> Unit {
     #|--input     将一个 WebM 文件作为单个连续区间。
     #|--chunks    读取没有 capture.json 的目录，至少两个同系列 .bin 或 .part 文件。
     #|--range     配合 --chunks，原始首号:末号，含两端和所有缺片，例如 0:4。
+    #|--loss-profile  逐一模拟再缺一片，比较两种策略。仅分析，不导出。
     #|--keep-prefix  仅单视频轨，可保留流式视频簇断点前的完整块。
     #|--print-checksummed-manifest  为可信、完整的原始分片生成带 SHA-256 的清单，仅打印。
     #|--trace-ms  按原始毫秒定位帧来源。命中已知缺口时提示时间窗，JSON 中帧为空。

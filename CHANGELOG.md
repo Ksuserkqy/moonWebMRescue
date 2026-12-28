@@ -2,6 +2,10 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
+## 未发布
+
+- 新增 MoonBit 逐片丢失评估和 CLI `--loss-profile`。保留原有缺片，独立比较再丢一片时两种策略的结果。
+
 ## [v0.3.1](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.3.1) · 2026-12-27
 
 录制头校验、命令行诊断与跨平台复现。[验收清单](docs/validation.md#验收清单) · [与 v0.3.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.3.0...v0.3.1)

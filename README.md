@@ -71,6 +71,15 @@ python3 tools/verify.py --quick
 
 [三平台 CI](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/.github/workflows/verify.yml) 在 Linux、macOS 和 Windows 上检查版本与格式，运行四个目标的调试和发布模式测试，构建 CLI，运行两个示例并核对缺片、时间窗和帧来源。成功时末行包含 `10 + 10 frames, 3150 ms -> 004[15:4193]`。[完整验收](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md)另核对导出的编码数据和实际解码结果。
 
+### 丢哪一片影响最大
+
+```sh
+moon run . -- --manifest fixtures/chrome/voyage/capture.json --loss-profile
+moon run . -- --loss-profile --json
+```
+
+第一条将 16 个分片逐一临时移除。丢失 12 号时，两种策略分别保留 86 帧和 98 帧。丢失 0 号时，两者都无法起播。第二条从已有缺口的五秒样例开始，2 号始终缺失，再丢 4 号只剩 10 帧。可换成自己的分片清单或编号目录。结果只反映结构检查，原件不会被改动。[实验条件与上限](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md#逐片评估丢失影响)
+
 ### 处理自己的录屏
 
 把私人文件放进 Git 忽略的 `private/`。网页可选择 WebM 文件、含 `capture.json` 的目录或一组编号分片。CLI 默认只读，仅显式指定 `--export` 才生成视频，遇到重名文件停止。

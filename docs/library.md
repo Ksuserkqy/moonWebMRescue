@@ -51,6 +51,10 @@ let result = @rescue.recover_numbered(
 
 用录制记录确认完整范围后调用 `series.manifest(first, last)`。生成的清单使用当前目录、通用 WebM 类型和包含两端的原始范围，没有 SHA-256。按清单逐个读取槽位，缺片保持为空，照常调用 `manifest.recover`。具体限制见[编号分片](usage.md#只有编号分片时)。
 
+### 估算再丢一片的影响
+
+`@rescue.loss_profile(chunks, base=41)` 接收有序分片数组，保留空槽。成功时 `profile.trials` 依次提供原始编号 `trial.chunk` 及 `trial.whole.frames`、`trial.prefix.frames`。真实输入附带摘要时请使用 `manifest.loss_profile(chunks, observed=Some(digests))`，摘要格式与 `manifest.recover` 一致。逐次复用空槽数组，返回计数和诊断，不持有媒体载荷。详见[使用限制](usage.md#逐片评估丢失影响)。
+
 ### 分两次写出视频
 
 `plan.output_parts(0)` 返回 `OutputParts?`。按顺序写入 `header` 和 `media` 两个只读 `BytesView`，结果与 `plan.output(0)` 完全一致。前者是重建的初始化头，后者借用通过校验的连续区间。负数或越界索引返回 `None`。修改报告数组不会改变这两个视图。

@@ -49,6 +49,10 @@ def test_cli(raw, folder, tmp):
     def run(*args):
         return subprocess.check_output(["node", "webmrescue.js", *args], cwd=cwd)
 
+    profile = json.loads(run("--loss-profile", "--json"))["loss_profile"]
+    assert profile["missing"] == [2]
+    assert [(t["chunk"], t["whole"]["frames"]) for t in profile["trials"]] == [
+        (0, 0), (1, 15), (3, 15), (4, 10)]
     args = ["--trace-ms", "3150", "--json"]
     sample = json.loads(run(*args))
     assert sample["report"]["missing"] == [2]
