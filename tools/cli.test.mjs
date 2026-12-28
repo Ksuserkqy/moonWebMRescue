@@ -377,3 +377,35 @@ test("loss profile preserves prior holes, compares independent omissions and can
   }
   assert.deepEqual(readdirSync(dir).sort(), ["capture.json", "parts"]);
 });
+
+test("around-ms reports strict neighbors across gaps and never silently fills a timestamp", t => {
+  const dir = sandbox(t);
+  const read = time => run(dir, 0, ...manifest, "--around-ms", String(time));
+  const gap = read(2200);
+  assert.equal(gap.requested_ms, 2200);
+  assert.equal(gap.exported, 0);
+  assert.equal(gap.frame_window.exact, undefined);
+  const {before, after} = gap.frame_window;
+  assert.deepEqual(before, {segment_index:0, pts_ms:1800, key:false, source:{
+    first_chunk:42, first_offset:5931, last_chunk:42, end_offset:6375, bytes:444}});
+  assert.deepEqual(after, {segment_index:1, pts_ms:3000, key:true, source:{
+    first_chunk:45, first_offset:15, last_chunk:45, end_offset:4193, bytes:4178}});
+  const next = read(3000).frame_window;
+  assert.deepEqual(next.before, before);
+  assert.deepEqual(next.exact, after);
+  assert.equal(next.after.pts_ms, 3200);
+  assert.deepEqual(read(3150).frame_window, {before:after, after:next.after});
+  assert.equal(read(0).frame_window.before, undefined);
+  assert.equal(read(2147483647).frame_window.before.pts_ms, 4800);
+  assert.match(human(dir, 0, "--around-ms", "2200"), /1800 ms.*预测帧[^]*无对应保留帧[^]*3000 ms.*关键帧[^]*不同片段/);
+  for (const arg of ["-1", "1.5", "", "2147483648"]) {
+    assert.equal(run(dir, 2, ...manifest, "--around-ms", arg).error, "invalid_around_ms");
+  }
+  for (const args of [["--export"], ["--trace-ms","0"], ["--print-checksummed-manifest"], ["--loss-profile"]]) {
+    assert.equal(run(dir, 2, ...manifest, "--around-ms", "3", ...args).error, "around_options");
+  }
+  assert.equal(run(dir, 2, ...manifest, "--around-ms", "0", "--around-ms","1").error, "invalid_around_ms");
+  writeFileSync(join(dir, "parts/cam-41.part"), "");
+  assert.equal(run(dir, 3, ...manifest, "--around-ms", "0").frame_window, undefined);
+  assert.deepEqual(readdirSync(dir).sort(), ["capture.json", "parts"]);
+});

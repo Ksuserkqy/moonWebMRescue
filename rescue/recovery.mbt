@@ -108,16 +108,23 @@ pub fn Recovery::output(self : Recovery, index : Int32) -> Bytes? {
 }
 
 ///|
+/// One entry per Cluster with video. A continuation needs the decoder
+/// state of a preceding Cluster, even across audio-only Clusters.
+priv struct VideoAnchor {
+  last_ms : Int32
+  start : Int32
+  decode_start : Int32
+}
+
+///|
 /// Keep run offsets and a sparse index independent of public report arrays.
-/// Each entry records the last video PTS and the start of a non-empty video
-/// Cluster. Audio-only continuation Clusters introduce no new picture.
 priv struct Media {
   run : Run
   start : Int32
   end : Int32
   start_ms : Int32
   last_ms : Int32
-  anchors : Array[(Int32, Int32)]
+  anchors : Array[VideoAnchor]
 }
 
 ///|
@@ -285,7 +292,7 @@ fn Scan::scan(
   let mut pos = offset
   let mut anchored = offset != 0
   let mut clusters : Array[Cluster] = []
-  let mut anchors : Array[(Int32, Int32)] = []
+  let mut anchors : Array[VideoAnchor] = []
   let mut begin = offset
   let mut frames = 0
   let mut progress : AVProgress? = None
@@ -401,9 +408,16 @@ fn Scan::scan(
           starts_with_keyframe: g.starts_with_keyframe,
         })
         if g.frames > 0 {
-          anchors.push(
-            (g.progress.map(s => s.last_video).unwrap_or(g.last_ms), g.start),
-          )
+          let decode_start = if g.starts_with_keyframe || anchors.is_empty() {
+            g.start
+          } else {
+            anchors[anchors.length() - 1].decode_start
+          }
+          anchors.push({
+            last_ms: g.progress.map(s => s.last_video).unwrap_or(g.last_ms),
+            start: g.start,
+            decode_start,
+          })
         }
         progress = g.progress
         frames += g.frames

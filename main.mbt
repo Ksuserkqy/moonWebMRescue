@@ -52,6 +52,10 @@ fn respond(
     }
     if status == 2 && code is Some(reason) {
       let advice = match reason {
+        "around_options" =>
+          "--around-ms 只能搭配输入参数、--keep-prefix 和 --json。"
+        "invalid_around_ms" =>
+          "请用 --around-ms 指定一个原始时间，范围为 0 至 2147483647 毫秒。"
         "profile_options" =>
           "--loss-profile 仅可搭配输入参数和 --json。"
         "profile_needs_chunks" =>
@@ -134,6 +138,20 @@ fn main {
   let trace = opts.trace_ms.map(ms => (ms, plan.frame_at(ms)))
   if plan.report.error is Some(reason) {
     return respond(json, 3, Some(reason), report~, trace~)
+  }
+  if opts.around_ms is Some(ms) {
+    let window = plan.frame_window(ms)
+    if json {
+      let document = report_document(None, report, 0, None)
+      if document is Object(fields) {
+        fields["requested_ms"] = @json.to_json(ms)
+        fields["frame_window"] = @json.to_json(window)
+      }
+      println(document.stringify())
+    } else {
+      explain_window(ms, window)
+    }
+    return
   }
   if opts.output is Some(dir) {
     let exported = plan.report.segments.length()

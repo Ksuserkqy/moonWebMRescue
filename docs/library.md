@@ -78,6 +78,23 @@ moon run examples/trace --target wasm-gc
 
 `plan.frame_at(t_ms)` 在一段的首末视频帧时间内，返回原始时间不晚于查询值的最近一帧。片段索引从 0 开始。缺口、首帧之前和末帧之后都返回 `None`。例如 2,200 ms 位于缺口，3,150 ms 命中第二段的 3,000 ms 帧。该帧的 VP8 载荷是 004 分片的 `[15, 4193)`，共 4,178 字节。透明度另有 `alpha` 范围。位置索引按含视频帧的簇保存，定位时只在命中处附近读取包。
 
+### 从断点两侧取帧
+
+`plan.frame_window(ms)` 给出三个可选的 `FrameTrace`，分别是严格早于指定时刻的 `before`、恰好同一时间的 `exact`、严格晚于指定时刻的 `after`。判断两帧可否连续播放时要检查 `segment_index` 是否一致。要逐帧移动，请从返回的真实时间戳继续查询，避免按假定帧率累加毫秒。
+
+`plan.frame_packets(pts_ms)` 只接受精确的视频时间戳。命中时返回从本段最近的 VP8 关键帧到目标帧的独立迭代器，含两端，跳过 Opus。色彩包紧接其可选的 Alpha 包，两路分别送入各自的 VP8 解码器，核对输出时间和尺寸。不要把预测帧单独交给新解码器。缺口和两帧之间的时刻都返回 `None`。
+
+```mbt
+let window = plan.frame_window(2200)
+if window.before is Some(left) && plan.frame_packets(left.pts_ms) is Some(packets) {
+  for packet in packets {
+    println(packet.pts_ms)
+  }
+}
+```
+
+稀疏索引对每个含视频的簇保留最后一帧时间、簇起点和可回溯的起播簇位置。定位时在候选区间内找最后一个关键帧，不会从前一段借用解码状态。包内容借用原始数据。接口只做结构判断，调用方需要自行解码。
+
 ### 不落盘读取编码包
 
 `Recovery::packets(index)` 为指定片段创建一个独立迭代器，越界返回 `None`。数据借用已通过校验的连续区间，按需遍历，不建立全片逐帧索引。调用方持有字节视图期间，底层区间仍驻留内存。

@@ -177,3 +177,32 @@ fn explain_profile(profile : @rescue.LossProfile) -> Unit {
     )
   }
 }
+
+///|
+fn explain_window(ms : Int32, window : @rescue.FrameWindow) -> Unit {
+  fn line(label : String, frame : @rescue.FrameTrace?) -> Unit {
+    guard frame is Some(f) else {
+      println("\{label}  无对应保留帧")
+      return
+    }
+    let kind = if f.key { "关键帧" } else { "预测帧" }
+    println(
+      "\{label}  片段 \{f.segment_index + 1} · \{f.pts_ms} ms · \{kind}",
+    )
+    show_source("VP8", f.source)
+    if f.alpha is Some(plane) {
+      show_source("Alpha", plane)
+    }
+  }
+  println("原始时间 \{ms} ms 附近的保留画面（仅检查结构）")
+  line("之前", window.before)
+  line("精确命中", window.exact)
+  line("之后", window.after)
+  if window.before is Some(a) &&
+    window.after is Some(b) &&
+    a.segment_index != b.segment_index {
+    println(
+      "前后帧属于不同片段。时间戳之差不能当作缺口时长。",
+    )
+  }
+}
