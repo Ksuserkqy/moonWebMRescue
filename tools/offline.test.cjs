@@ -713,8 +713,11 @@ test("loss profile matches the CLI without replacing active media or real folder
   fs.cpSync(path.join(root,"fixtures/chunks"), path.join(tmp,"chunks"), {recursive:true});
   const manifest = path.join(tmp,"capture.json");
   fs.copyFileSync(path.join(root,"fixtures/capture.json"), manifest);
+  // Linux Chrome suppresses directory selection below 400 × 300.
+  await page.setViewportSize({width:1024, height:820});
   await page.setInputFiles("#folderInput", tmp);
   await page.waitForSelector("#summary:text('20 帧')");
+  await page.setViewportSize({width:390, height:820});
   await page.click("#compare");
   await compare(manifest);
   assert.equal(await page.locator("#impactRows button").count(), 0);
