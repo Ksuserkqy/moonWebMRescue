@@ -49,6 +49,8 @@ moon run . -- --chunks private/parts --range 41:45 --export --zip --out-dir priv
 
 ### 逐片评估丢失影响
 
+网页上打开示例或分片目录，点击「逐片对照」。按增量、完整簇保留帧数或分片编号排序。深绿表示完整簇，浅绿表示额外保留的画面。示例始终用完整内嵌数据做对照，点一行会清除先前的多选并应用该行，优先预览帧数更多的策略。真实目录保留实际缺口，只读展示，不改动当前播放与导出。单个文件没有分片边界，不提供此功能。下载的 JSON 只含编号、计数和诊断，格式与下面的 CLI 相同。
+
 ```sh
 moon run . -- --manifest fixtures/chrome/voyage/capture.json --loss-profile
 moon run . -- --chunks fixtures/chunks --range 0:4 --loss-profile --json

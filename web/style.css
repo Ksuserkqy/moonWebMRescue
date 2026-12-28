@@ -268,3 +268,43 @@ dialog::backdrop { background: #0e20278f; }
   #timeline { height: 30px; }
   .titleRow { padding: 9px 0; }
 }
+
+#compare { margin-right: auto; }
+#compare[aria-expanded=true] { text-decoration: underline; text-underline-offset: 4px; }
+#impact { margin-top: 20px; border-top: 1px solid var(--line); padding: 17px 0 0; }
+#impact .heading { flex-wrap: wrap; row-gap: 0; }
+#impactNote { font-size: .93rem; color: var(--muted); line-height: 1.7; }
+.impactTools { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin: 12px 0 4px; font-size: .87rem; color: var(--muted); }
+.impactTools select { font: inherit; font-weight: 580; color: var(--pine); border: 1px solid #adc2bb; border-radius: 6px; min-height: 34px; padding: 0 5px; background: var(--paper); }
+#impactRows { overflow: auto; max-height: min(45vh, 420px); padding: 0 4px; }
+.impactRow { display: grid; grid-template-columns: 4em minmax(0,1fr) 5em 5em 4em; align-items: center; gap: 12px; width: 100%; min-height: 40px; padding: 5px 8px; text-align: right; font-size: .93rem; font-weight: 500; }
+.impactRow > :first-child, .impactRow > :nth-child(2) { text-align: left; }
+.impactHead { padding-inline: 12px; color: var(--muted); font-weight: 550; border-bottom: 1px solid var(--line); }
+#impactRows .impactRow { border-bottom: 1px solid #e8eeeb; border-radius: 0; }
+#impactRows button:is(:hover,:focus-visible) { background: var(--mint); outline-offset: -2px; }
+.impactBar { background: #ecf1ef; height: 12px; display: flex; align-items: center; }
+.impactBar i { background: var(--pine); height: 100%; }
+.impactBar i + i { background: #66c8aa; }
+.impactBar:has(span) { background: none; color: var(--rust); font-size: .9em; }
+.gain { color: var(--pine); font-weight: 700; }
+@media (max-width: 600px) {
+  .impactRow { grid-template-columns: 3em minmax(0,1fr) 3.5em 3.5em 2.7em; font-size: .84rem; gap: 4px; padding-inline: 3px; }
+  .impactHead { padding-inline: 7px; }
+  #compare .icon { display: none; }
+  .analysis > .heading { gap: 8px; flex-wrap: wrap; }
+  #impactRows .impactRow { min-height: 44px; }
+  .impactBar:has(span) { height: auto; overflow-wrap: anywhere; }
+}
+@media (max-width: 360px) {
+  .analysis .legend { gap: 3px; }
+  .legend i:last-child { margin-left: 3px; }
+}
+.impactKey { display: flex; align-items: center; gap: 5px; }
+.impactKey::before, .impactKey i { content: ""; width: 10px; height: 10px; background: var(--pine); }
+.impactKey i { margin-left: 8px; background: #66c8aa; }
+@media (max-width: 405px) {
+  .impactKey { font-size: 0; }
+  .impactKey::before { content: "保留帧数"; font-size: .84rem; width: auto; height: auto; background: none; }
+  .impactKey i { display: none; }
+}
+.impactRow > span:first-child { overflow-wrap: anywhere; }

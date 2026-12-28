@@ -14,6 +14,9 @@ const clockRange = s => time(s.start_ms) + " – " + time(s.last_ms);
 const spanText = s => "[" + s.first_chunk + ":" + s.first_offset + ", " +
   s.last_chunk + ":" + s.end_offset + ")";
 const issues = {
+  profile_needs_chunks: "逐片对照需要至少两个非空分片。",
+  profile_limit: "逐片对照最多 64 个槽位，两种策略累计输入不能超过 512 MiB。仍可正常恢复分片。",
+  profile_checksum_mismatch: "存在摘要不符的分片，请先核对来源。当前恢复仍隔离这些分片。",
   header_limit: "录制头的大小或元素数量超过限制。",
   scan_limit: "解析次数达到上限，已停止扫描。",
   report_limit: "扫描范围或异常位置过多，已停止分析。",
@@ -400,6 +403,7 @@ $("guide").onclick = () => {
   const area = modal("如何复核恢复结果");
   for (const text of [
     "默认展示第 7 号分片丢失后的帆船录屏。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
+    "逐片对照从原始分片开始，两种策略各试一次。示例中点一行即可预览，本地目录只提供只读对照。",
     "勾选「多选」后可以同时移除多个分片，再点已缺编号可以还原该片。取消多选时只保留最后选中的缺片。",
     ...(!singleExample ? ["标题旁可切换双轨或透明示例。"] : []),
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
@@ -605,6 +609,102 @@ $("archive").onclick = async () => {
     }
   }
 };
+// Profiles are based on the original capture. Expanding the comparison
+// must not change the active omissions, decoding evidence or exported bytes.
+let impact, impactToken = 0;
+function closeImpact() {
+  ++impactToken;
+  $("compare").setAttribute("aria-expanded", "false");
+  $("impact").hidden = true;
+}
+function drawImpact() {
+  const p = impact.loss_profile;
+  const trials = p.trials.slice();
+  const limited = result => result.error?.endsWith("_limit");
+  const gain = t => limited(t.whole) || limited(t.prefix) ? -Infinity :
+    t.prefix.frames - t.whole.frames;
+  const sort = $("impactSort").value;
+  if (sort === "gain") trials.sort((a, b) => gain(b) - gain(a));
+  if (sort === "loss") trials.sort((a, b) =>
+    (limited(a.whole) ? Infinity : a.whole.frames) - (limited(b.whole) ? Infinity : b.whole.frames));
+  const max = Math.max(1, p.whole.frames, p.prefix.frames,
+    ...trials.map(t => Math.max(t.whole.frames, t.prefix.frames)));
+  const rows = $("impactRows");
+  rows.replaceChildren();
+  for (const t of trials) {
+    const number = sample ? two(t.chunk) : String(t.chunk);
+    const delta = gain(t);
+    const reason = t.whole.error || t.prefix.error;
+    const label = !Number.isFinite(delta) ? "超出上限" : reason === "missing_header" ?
+      "首片缺失" : reason === "no_keyframe" ? "无起播帧" : reason ? "录制头不完整" : "";
+    const count = result => limited(result) ? "—" : result.frames;
+    const title = "缺 " + number + " 号，完整簇 " + t.whole.frames + " 帧，含前缀 " +
+      t.prefix.frames + " 帧" + (label ? "，" + label : "");
+    const row = sample ? button("impactRow", title + "，预览" +
+      (delta > 0 ? "含前缀结果" : "完整簇结果"), () => {
+      $("multi").checked = false;
+      $("prefix").checked = delta > 0;
+      analyze([t.chunk], undefined, false, delta > 0);
+      $("slots").children[t.chunk].focus({preventScroll:true});
+      $("viewer").scrollIntoView({block:"start"});
+    }) : el("div", "impactRow");
+    row.dataset.chunk = t.chunk;
+    if (!sample) {
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", Number.isFinite(delta) ? title : "缺 " + number + " 号，超出处理上限");
+    }
+    const bar = el("span", "impactBar");
+    bar.setAttribute("aria-hidden", "true");
+    const whole = el("i"), extra = el("i");
+    whole.style.width = (100 * t.whole.frames / max) + "%";
+    extra.style.width = (100 * Math.max(0, delta) / max) + "%";
+    bar.append(whole, extra);
+    if (label) bar.title = label;
+    if (label && (!Number.isFinite(delta) || (!t.whole.frames && !t.prefix.frames))) {
+      bar.replaceChildren(el("span", "", label));
+    }
+    row.append(el("span", "", number), bar, el("span", "", count(t.whole)),
+      el("span", "", count(t.prefix)), el("span", delta > 0 ? "gain" : "",
+        !Number.isFinite(delta) ? "—" : delta > 0 ? "+" + delta : delta));
+    rows.append(row);
+  }
+  rows.scrollTop = 0;
+  $("impactNote").textContent = (sample ? "从完整示例开始" : "保留原有缺口") +
+    "，每次只移除一片。" + (p.whole.frames === p.prefix.frames ?
+      "原有 " + p.whole.frames + " 帧。" :
+      "基准为完整簇 " + p.whole.frames + " 帧，含前缀 " + p.prefix.frames + " 帧。") +
+    (sample ? "点一行预览，有新增帧时直接定位到第一帧。" : "对照结果不会改变当前导出。");
+  $("impactChart").hidden = false;
+  $("saveImpact").hidden = false;
+}
+$("impactSort").onchange = drawImpact;
+$("saveImpact").onclick = () => {
+  if (impact) saveFile(new Blob([JSON.stringify(impact, null, 2)], {type:"application/json"}),
+    "webmrescue-loss-profile.json");
+};
+$("compare").onclick = async () => {
+  if (!$("impact").hidden) return closeImpact();
+  const token = ++impactToken;
+  $("compare").setAttribute("aria-expanded", "true");
+  $("impact").hidden = false;
+  $("impactChart").hidden = $("saveImpact").hidden = true;
+  $("impactNote").textContent = "正在逐片比较两种恢复策略…";
+  try {
+    const result = impact || await request("profile");
+    if (token !== impactToken) return;
+    if (result.error) {
+      $("impactNote").textContent = issues[result.error] || "当前录制无法建立对照基准。";
+    } else {
+      impact = {schema_version: result.schema_version, loss_profile: result.loss_profile};
+      drawImpact();
+    }
+  } catch {
+    if (token !== impactToken) return;
+    $("impactNote").textContent = "未完成逐片对照，请重新打开录屏。";
+  }
+  $("impact").scrollIntoView({block:"nearest"});
+};
+
 function toggleSlot(index) {
   const next = omitted.includes(index) ? omitted.filter(i => i !== index) :
     $("multi").checked ? [...omitted, index] : [index];
@@ -620,10 +720,18 @@ function markSlots() {
   });
   $("reset").disabled = omitted.length === 0;
 }
-async function analyze(missing, file, initialPrefix = false) {
+async function analyze(missing, file, initialPrefix = false, seekPrefix = false) {
   const version = ++generation;
   const load = file !== undefined || !worker;
   const isSample = load ? !file : sample;
+  closeImpact();
+  $("compare").disabled = true;
+  $("compare").hidden = !isSample && !(load ? file?.entries : folder);
+  if (load) {
+    impact = undefined;
+    $("impactRows").replaceChildren();
+    $("impactSort").value = "gain";
+  }
   if (load) {
     $("prefix").checked = initialPrefix;
     $("multi").checked = missing.length > 1;
@@ -703,9 +811,17 @@ async function analyze(missing, file, initialPrefix = false) {
       return confirmSeries(file, result.series, version);
     }
     report = result.report;
+    $("compare").disabled = false;
     render();
-    if (report.segments.length) await select(0, false);
-    else clearPlayer("无可预览片段");
+    if (!report.segments.length) return clearPlayer("无可预览片段");
+    const index = seekPrefix ? report.segments.findIndex(s =>
+      s.clusters.some(c => c.boundary === "prefix")) : -1;
+    if (index < 0) return select(0, false);
+    const added = report.segments[index].clusters.find(c => c.boundary === "prefix");
+    await select(index, false);
+    if (version === generation && selection === index && currentUrl) {
+      video.currentTime = added.start_ms / 1000;
+    }
   } catch {
     if (version !== generation) return;
     clearPlayer("分析未完成");

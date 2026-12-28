@@ -22,6 +22,7 @@
     <symbol id="ico-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></symbol>
     <symbol id="ico-next" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5v14l11-7Z"/><path d="M19 5v14"/></symbol>
     <symbol id="ico-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="ico-compare" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15h8M8 10h12M8 5h5"/></symbol>
     <symbol id="ico-file" viewBox="0 0 24 24"><path d="M14 3H5v18h14V8Zm0 0v5h5M9 12h6m-6 4h6"/></symbol>
     <symbol id="ico-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     <symbol id="ico-split" viewBox="0 0 24 24"><path d="M3 6v12m18-12v12M9 4l-3 16m12-16-3 16"/></symbol>
@@ -97,6 +98,9 @@
       <section class="analysis" aria-label="原始时间线与分片">
         <div class="heading">
           <h2>原始时间线</h2>
+          <button class="link" id="compare" aria-controls="impact" aria-expanded="false" disabled>
+            <svg class="icon"><use href="#ico-compare"/></svg>逐片对照
+          </button>
           <div class="legend"><i></i>保留<i></i>跳过</div>
         </div>
         <div id="scale"></div>
@@ -110,6 +114,29 @@
           </div>
           <div id="slots" role="group" aria-label="选择缺失的分片"></div>
         </div>
+        <section id="impact" aria-labelledby="impactTitle" hidden>
+          <div class="heading">
+            <h2 id="impactTitle">每次少一片，还剩多少帧？</h2>
+            <button class="link" id="saveImpact" hidden>下载对照 JSON</button>
+          </div>
+          <p id="impactNote" role="status"></p>
+          <div id="impactChart" hidden>
+            <div class="impactTools">
+              <label>排序
+                <select id="impactSort">
+                  <option value="gain">新增帧最多</option>
+                  <option value="loss">完整簇保留最少</option>
+                  <option value="number">分片编号</option>
+                </select>
+              </label>
+              <span>单位为帧 · 仅检查结构</span>
+            </div>
+            <div class="impactRow impactHead" aria-hidden="true">
+              <span>缺片</span><span class="impactKey">完整簇<i></i>新增</span><span>完整簇</span><span>含前缀</span><span>增量</span>
+            </div>
+            <div id="impactRows"></div>
+          </div>
+        </section>
       </section>
     </div>
   </main>
