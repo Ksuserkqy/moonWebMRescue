@@ -9,6 +9,8 @@ import {
 // Values
 pub fn inspect_filenames(Array[String]) -> Result[NumberedFiles, String]
 
+pub fn loss_profile(Array[Bytes], base? : Int32) -> Result[LossProfile, String]
+
 pub fn parse_manifest(String) -> Result[Manifest, String]
 
 pub fn recover(Array[Bytes], base? : Int32, keep_prefix? : Bool) -> Recovery
@@ -75,6 +77,29 @@ pub struct Integrity {
   mismatched : Array[Int32]
 }
 
+#derive(Eq, @json.ToJson)
+pub struct LossProfile {
+  missing : Array[Int32]
+  whole : LossResult
+  prefix : LossResult
+  trials : Array[LossTrial]
+}
+
+#derive(Eq, @json.ToJson)
+pub struct LossResult {
+  frames : Int32
+  segments : Int32
+  audio_packets : Int32
+  error : String?
+}
+
+#derive(Eq, @json.ToJson)
+pub struct LossTrial {
+  chunk : Int32
+  whole : LossResult
+  prefix : LossResult
+}
+
 #derive(@json.ToJson)
 pub struct Manifest {
   mime : String
@@ -85,6 +110,7 @@ pub struct Manifest {
   sha256 : Array[String]?
 }
 pub fn Manifest::filename(Self, Int32) -> String?
+pub fn Manifest::loss_profile(Self, Array[Bytes], observed? : Array[String]?) -> Result[LossProfile, String]
 pub fn Manifest::recover(Self, Array[Bytes], observed? : Array[String]?, keep_prefix? : Bool) -> Result[Recovery, String]
 pub fn Manifest::with_sha256(Self, Array[String]) -> Result[Self, String]
 pub impl @json.FromJson for Manifest

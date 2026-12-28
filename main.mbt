@@ -52,6 +52,14 @@ fn respond(
     }
     if status == 2 && code is Some(reason) {
       let advice = match reason {
+        "profile_options" =>
+          "--loss-profile 仅可搭配输入参数和 --json。"
+        "profile_needs_chunks" =>
+          "逐片模拟需要至少两个现存分片。"
+        "profile_limit" =>
+          "逐片模拟最多 64 个槽位，两种策略累计输入上限 512 MiB。"
+        "profile_checksum_mismatch" =>
+          "分片摘要不符，请先核对清单和来源。"
         "range_required" =>
           "请用 --range 指定录制时的首号和末号，例如 0:4。"
         "unexpected_range" => "--range 仅与 --chunks 同用。"
@@ -96,6 +104,21 @@ fn main {
   let capture = match read_capture(opts.input) {
     Ok(capture) => capture
     Err(code) => return respond(json, 2, Some(code))
+  }
+  if opts.profile {
+    return match capture.profile() {
+      Err(code) => respond(json, 2, Some(code))
+      Ok(profile) =>
+        if json {
+          let document : Json = {
+            "schema_version": 1,
+            "loss_profile": @json.to_json(profile),
+          }
+          println(document.stringify())
+        } else {
+          explain_profile(profile)
+        }
+    }
   }
   if opts.checksums {
     return match capture.checksummed() {

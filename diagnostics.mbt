@@ -153,3 +153,27 @@ fn show_trace(
     show_source("Alpha", plane)
   }
 }
+
+///|
+fn explain_profile(profile : @rescue.LossProfile) -> Unit {
+  fn outcome(r : @rescue.LossResult) -> String {
+    if r.error is Some(code) {
+      return "0 帧（\{code}）"
+    }
+    "\{r.frames} 帧 / \{r.segments} 段"
+  }
+  println(
+    "每次额外移除一个现存分片。仅检查结构，未验证解码。",
+  )
+  for i in profile.missing {
+    println("原本缺少分片 \{i}")
+  }
+  println(
+    "当前输入  完整簇 \{outcome(profile.whole)}  保留前缀 \{outcome(profile.prefix)}",
+  )
+  for t in profile.trials {
+    println(
+      "再缺 \{t.chunk}  完整簇 \{outcome(t.whole)}  保留前缀 \{outcome(t.prefix)}",
+    )
+  }
+}

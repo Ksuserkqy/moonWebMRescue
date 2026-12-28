@@ -215,14 +215,26 @@ fn Capture::analyze(
   guard self.manifest is Some(m) else {
     return Ok(@rescue.recover(self.chunks, keep_prefix~))
   }
-  let observed = if m.sha256 is Some(_) {
+  m.recover(self.chunks, observed=self.observed(m), keep_prefix~)
+}
+
+///|
+fn Capture::observed(self : Capture, m : @rescue.Manifest) -> Array[String]? {
+  if m.sha256 is Some(_) {
     Some(
       self.chunks.map(data => if data.is_empty() { "" } else { sha256(data) }),
     )
   } else {
     None
   }
-  m.recover(self.chunks, observed~, keep_prefix~)
+}
+
+///|
+fn Capture::profile(self : Capture) -> Result[@rescue.LossProfile, String] {
+  match self.manifest {
+    Some(m) => m.loss_profile(self.chunks, observed=self.observed(m))
+    None => @rescue.loss_profile(self.chunks)
+  }
 }
 
 ///|

@@ -193,9 +193,15 @@ test("pre-transfer checksums isolate an opaque VP8 payload change missed by stru
   writeFileSync(join(dir, "checked.json"), first.stdout);
   const trusted = ["--manifest", "checked.json"];
   assert.deepEqual(run(dir, 0, ...trusted).report.integrity, {checked: 16, mismatched: []});
+  const profile = profileJSON(dir, ...trusted);
+  assert.equal(profile.whole.frames, 110);
+  assert.equal(profile.trials.length, 16);
+  assert.equal(profile.trials[12].whole.frames, 86);
+  assert.equal(profile.trials[12].prefix.frames, 98);
   const changed = Buffer.from(original);
   changed[Math.floor(changed.length / 2)] ^= 1;
   writeFileSync(path, changed);
+  assert.equal(run(dir, 2, ...trusted, "--loss-profile").error, "profile_checksum_mismatch");
   assert.deepEqual(run(dir, 0, ...manifest).report, plain);
   for (const extra of [[], ["--keep-prefix"]]) {
     const id = extra.length;
@@ -333,4 +339,41 @@ test("human stop reasons preserve the stable error and suggest a safe next step"
   const invalid = human(dir, 3, "--export", "--zip", "--out-dir", "out");
   assert.match(invalid, /invalid_ebml.*WebM.*录制头/);
   assert.ok(!existsSync(join(dir, "out")));
+});
+
+function profileJSON(cwd, ...args) {
+  const result = spawnSync(process.execPath, [cli, ...args, "--loss-profile", "--json"],
+    { cwd, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  const doc = JSON.parse(result.stdout);
+  assert.deepEqual(Object.keys(doc).sort(), ["loss_profile", "schema_version"]);
+  assert.equal(doc.schema_version, 1);
+  return doc.loss_profile;
+}
+
+test("loss profile preserves prior holes, compares independent omissions and cannot export", t => {
+  const dir = sandbox(t);
+  const profile = profileJSON(dir, ...manifest);
+  assert.deepEqual(profile, profileJSON(dir, "--chunks", "parts", "--range", "41:45"));
+  assert.deepEqual(profile.missing, [43]);
+  assert.equal(profile.whole.frames, 20);
+  assert.deepEqual(profile.trials.map(t => [t.chunk, t.whole.frames]),
+    [[41, 0], [42, 15], [44, 15], [45, 10]]);
+  for (const trial of profile.trials) {
+    const file = join(dir, "parts", "cam-" + trial.chunk + ".part");
+    const bytes = readFileSync(file);
+    writeFileSync(file, "");
+    for (const [result, flags] of [[trial.whole, []], [trial.prefix, ["--keep-prefix"]]]) {
+      const {report} = run(dir, trial.chunk === 41 ? 3 : 0, ...manifest, ...flags);
+      assert.equal(result.segments, report.segments.length);
+      assert.equal(result.frames, report.segments.reduce((n, s) => n + s.frames, 0));
+      assert.equal(result.error, report.error);
+    }
+    writeFileSync(file, bytes);
+  }
+  for (const args of [["--export"], ["--keep-prefix"], ["--trace-ms", "0"],
+    ["--print-checksummed-manifest"]]) {
+    assert.equal(run(dir, 2, ...manifest, "--loss-profile", ...args).error, "profile_options");
+  }
+  assert.deepEqual(readdirSync(dir).sort(), ["capture.json", "parts"]);
 });
