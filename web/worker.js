@@ -2,6 +2,12 @@
 let chunks = [];
 let report, verification;
 const observed = [];
+const pictures = new Map();
+
+function cancelPictures() {
+  for (const job of pictures.values()) job.abort();
+  pictures.clear();
+}
 
 async function sha256(bytes) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
@@ -58,6 +64,26 @@ self.onmessage = async ({ data }) => {
       const frame = JSON.parse(webmRescue.trace(index));
       return self.postMessage({id, trace:{requested_ms:index, frame}});
     }
+    if (action === "closePictures") {
+      cancelPictures();
+      return self.postMessage({id});
+    }
+    if (action === "picture") {
+      const side = data.side;
+      pictures.get(side)?.abort();
+      const job = new AbortController();
+      pictures.set(side, job);
+      const window = JSON.parse(webmRescue.neighbors(index));
+      try {
+        if (!window?.exact) throw new Error("packet");
+        const result = await decodePicture(report.video, index, job.signal);
+        return self.postMessage({id, window, ...result}, [result.bitmap]);
+      } catch (error) {
+        return self.postMessage({id, window, reason:error.message});
+      } finally {
+        if (pictures.get(side) === job) pictures.delete(side);
+      }
+    }
     if (action === "verify") {
       verification?.abort();
       verification = new AbortController();
@@ -78,6 +104,7 @@ self.onmessage = async ({ data }) => {
       return self.postMessage({ id, file: new Blob(parts, {type}) });
     }
     verification?.abort();
+    cancelPictures();
     report = null;
     if (action === "folder") {
       const error = await readFolder(data.entries, data.bounds);

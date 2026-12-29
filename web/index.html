@@ -20,6 +20,7 @@
     <symbol id="ico-close" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
     <symbol id="ico-reset" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 2.5 8.5M3 4v6h6"/></symbol>
     <symbol id="ico-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></symbol>
+    <symbol id="ico-step" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="ico-next" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5v14l11-7Z"/><path d="M19 5v14"/></symbol>
     <symbol id="ico-full" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
     <symbol id="ico-compare" viewBox="0 0 24 24"><path d="M4 4v16h16M8 15h8M8 10h12M8 5h5"/></symbol>
@@ -104,7 +105,7 @@
           <div class="legend"><i></i>保留<i></i>跳过</div>
         </div>
         <div id="scale"></div>
-        <div id="timeline" aria-label="点击保留区间预览片段"></div>
+        <div id="timeline" aria-label="点击保留区间预览片段，点击缺口对照画面"></div>
         <div id="simulation">
           <div class="heading">
             <h2>模拟缺片</h2>
@@ -145,6 +146,15 @@
     <a id="offline" class="link" href="./index.html" download="WebMRescue.html" hidden>保存离线版</a>
     <button id="licenses" class="link">开源许可</button>
   </footer>
+  <dialog id="edges" aria-labelledby="edgeTitle">
+    <div class="heading">
+      <h2 id="edgeTitle">断点对照</h2>
+      <button class="plain" id="edgeDismiss" aria-label="关闭断点对照" autofocus><svg class="icon"><use href="#ico-close"/></svg></button>
+    </div>
+    <div id="edgeSummary"></div>
+    <div id="edgeViews"></div>
+    <p class="edgeNote">仅显示已保留的画面。帧时间取自原录屏，不能用两帧的时间差推算丢失时长。</p>
+  </dialog>
   <dialog id="dialog" aria-labelledby="dialogTitle">
     <div class="heading"><h2 id="dialogTitle"></h2><button class="plain" id="dismiss" aria-label="关闭"><svg class="icon"><use href="#ico-close"/></svg></button></div>
     <div id="details"></div>

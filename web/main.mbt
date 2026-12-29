@@ -9,10 +9,12 @@ extern "js" fn register(
   output : (Int32, (Bytes, Int32, Int32) -> Unit) -> Bool,
   archive : (Bytes, (Bytes, Int32, Int32) -> Unit) -> Bool,
   trace : (Int32) -> String,
+  neighbors : (Int32) -> String,
+  picture : (Int32, (String, Int32, Bool, Bytes, Int32, Int32) -> Bool) -> Bool,
   begin : (Int32) -> Bool,
   next : ((String, Int32, Bool, Bytes, Int32, Int32) -> Unit) -> Bool,
 ) -> Unit =
-  #| (manifest, numbered, inspect, profile, output, archive, trace, begin, next) => { globalThis.webmRescue = { manifest, numbered, inspect, profile, output, archive, trace, begin, next }; }
+  #| (manifest, numbered, inspect, profile, output, archive, trace, neighbors, picture, begin, next) => { globalThis.webmRescue = { manifest, numbered, inspect, profile, output, archive, trace, neighbors, picture, begin, next }; }
 
 ///|
 fn failure(code : String) -> String {
@@ -131,6 +133,37 @@ fn main {
       .map(@json.to_json)
       .unwrap_or(@json.null)
       .stringify()
+    },
+    fn(ms) {
+      current
+      .map(plan => @json.to_json(plan.frame_window(ms)))
+      .unwrap_or(@json.null)
+      .stringify()
+    },
+    // Keep frame inspection independent of the segment verification cursor.
+    fn(ms, emit) {
+      guard current is Some(plan) && plan.frame_packets(ms) is Some(packets) else {
+        return false
+      }
+      for packet in packets {
+        let data = packet.payload
+        let kind = if packet.stream == @rescue.Alpha {
+          "alpha"
+        } else {
+          "video"
+        }
+        guard emit(
+          kind,
+          packet.pts_ms,
+          packet.key,
+          data.data(),
+          data.start_offset(),
+          data.length(),
+        ) else {
+          return false
+        }
+      }
+      true
     },
     fn(index) {
       cursor = current.bind(plan => plan.packets(index))

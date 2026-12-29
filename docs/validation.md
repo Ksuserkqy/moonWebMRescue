@@ -57,7 +57,7 @@ python3 tools/verify.py
 | 环节 | 当前固定输入的结果 |
 | --- | --- |
 | MoonBit 格式检查、静态检查与测试 | JS 全量 76 项，Native、Wasm 和 Wasm GC 各 73 项纯库与示例测试 |
-| Node.js 集成测试 | 16 项 CLI 测试与 2 项浏览器音频时钟测试 |
+| Node.js 集成测试 | 16 项 CLI 测试、2 项浏览器音频时钟测试与 3 项断点画面测试 |
 | [录制头](../rescue/header_wbtest.mbt) | 逐字节切开头部，两片相邻时输出一致，中间有缺片时不导出。版本矛盾时 CLI 返回 3，视频和 ZIP 都不会创建输出目录 |
 | [无清单编号分片](usage.md#只有编号分片时) | 非零首号、缺首片、缺末片、混合命名与范围溢出。原始范围与清单一致时，两份报告和导出字节相同 |
 | [ZIP 独立读取](../tools/archive_check.py) | 五秒样例、双缺片的两种策略、音视频和透明度场景，共核对 12 段视频及 5 份报告的完整字节、目录与 CRC。重复打包结果相同 |
@@ -82,6 +82,22 @@ python3 tools/package_release.py _build/distribution
 打包时还会核对[逐片对照演示](demo.md#验证多保留的-12-帧)。先用解压出的 CLI 找到增量最大的 12 号，再只提供剩余 15 片，分别导出两种策略的结果。对每一段单独运行 FFmpeg，按原始时间戳核对编码包与解码图像的 SHA-256。86 帧和 98 帧均须与合成录制对应画面一致，新增的 12 帧从 5.022 秒到 5.789 秒。查询 5022 毫秒时，只有纳入前缀的结果可以命中。
 
 CI 将这三个文件保存在 `WebMRescue-release` 构建产物中，不会自动发布。正式附件可从 [GitHub Releases](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 下载。
+
+### 断点画面验证
+
+[断点对照](usage.md#断点对照)使用 MoonBit 的 `frame_window` 和 `frame_packets` 获取来源和视频包。每个画面从本段最近的关键帧开始，按 [WebCodecs](https://www.w3.org/TR/webcodecs/) 输出顺序核对时间、尺寸和帧数。对成对的 VP8 流单独解码透明度，依照 [WebM Alpha 方法一](https://wiki.webmproject.org/alpha-channel)读取附加流的 Y 平面。音频不参与静帧解码。
+
+完成下一节的环境准备后，单独运行 `node --test --test-name-pattern="gap pictures" tools/offline.test.cjs`。对三组合成录制分别移除 07 号，保存两侧的 PNG。独立对照只用 FFmpeg 和 libvpx 读取完整的合成录制，按固定时间戳取图。浏览器不读取对照文件。
+
+| 录制 | 左侧画面 | 右侧画面 |
+| --- | ---: | ---: |
+| 帆船 | 3281 ms | 4188 ms |
+| 双轨 | 1538 ms | 2519 ms |
+| 透明 | 1598 ms | 2501 ms |
+
+6 张 PNG 的 Alpha 必须逐像素相同。为容纳颜色转换与透明度舍入，Alpha 至少为 64 的像素按 RGB 各通道计算平均绝对误差，每张图须低于 4（取值 0 到 255）。这是固定合成样例的像素检查，不证明其他录制的颜色逐字节一致。另用 [Node 测试](../tools/picture.test.mjs)注入错时、漏帧、裁剪、解码异常和取消请求。
+
+单次取图每路至多 480 帧，单包至多 16 MiB，合计编码数据至多 32 MiB，单边至多 4096 像素，总像素至多 4096 × 2304，每路解码超时 12 秒。不支持解码、超限或核对失败时保留可确认的结构来源，禁止保存错误的画面。这些限制不影响原有的 WebM 导出。
 
 ### 另行检查浏览器
 
