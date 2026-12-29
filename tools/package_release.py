@@ -98,6 +98,42 @@ def decoded_frames(path):
     return [(pts, payload, image) for (pts, payload), image in zip(encoded, pixels)]
 
 
+def test_backups(run, tmp, slots, original):
+    """Recreate the online cache independently, with arbitrary names."""
+    work = tmp / "recording"
+    parts = work / "parts"
+    parts.mkdir(parents=True)
+    manifest = work / "capture.json"
+    spec = {"mime": "video/webm", "directory": "parts", "pattern": "NNN.bin",
+            "sequence_base": 0, "expected_count": len(slots),
+            "sha256": [sha256(slot.read_bytes()).hexdigest() for slot in slots]}
+    manifest.write_text(json.dumps(spec), encoding="utf-8")
+    for i, slot in enumerate(slots):
+        if i != 7:
+            (parts / slot.name).write_bytes(slot.read_bytes())
+
+    args = ["--manifest", manifest, "--trace-ms", "3352", "--json"]
+    before = json.loads(run(*args))
+    assert before["trace"]["frame"] is None
+    assert [s["frames"] for s in before["report"]["segments"]] == [48, 50]
+    for n, i in enumerate((7, 3, 0, 7)):
+        data = bytearray(slots[i].read_bytes())
+        if n == 0:
+            data[len(data) // 2] ^= 1
+        candidate = tmp / f"candidate-{n}"
+        candidate.write_bytes(data)
+        args.extend(["--backup", candidate])
+    out = tmp / "restored"
+    after = json.loads(run(*args, "--export", "--out-dir", out))
+    assert after["backup"] == {"candidates": 4, "used": 1, "unresolved": [],
+                               "fills": [{"chunk": 7, "candidate_index": 3, "replaced": False}]}
+    assert after["trace"]["frame"]["pts_ms"] == 3352
+    assert after["exported"] == 1 and not after["report"]["gaps"]
+    assert decoded_frames(out / "recovered-1.webm") == original
+    assert not (parts / slots[7].name).exists()
+    print("Backup 07: 98 -> 110 frames, verified all timestamps, payloads and decoded pixels")
+
+
 def test_voyage(run, tmp):
     """Reproduce the demo's largest gain with the unpacked CLI."""
     sample = ROOT / "fixtures/chrome/voyage"
@@ -118,6 +154,8 @@ def test_voyage(run, tmp):
     source.write_bytes(b"".join(slot.read_bytes() for slot in slots))
     original = decoded_frames(source)
     assert len(original) == len({pts for pts, _, _ in original}) == 110
+
+    test_backups(run, tmp, slots, original)
 
     def verify(policy, *flags):
         out = tmp / policy
