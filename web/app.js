@@ -174,15 +174,21 @@ function drawSegment(s, i) {
   row.append(choose, save);
   $("segments").append(row);
 }
-function showGap(g) {
+function gapLabel(g) {
   const known = g.start_ms != null && g.resume_ms != null;
   const label = known ? ((g.resume_ms - g.start_ms) / 1000).toFixed(3) + " 秒" : "时长未知";
   const reasons = [];
   if (g.missing.length) reasons.push("缺少 " + g.missing.join("、") + " 号分片");
   if (g.mismatched.length) reasons.push(g.mismatched.join("、") + " 号摘要不符");
   const text = reasons.join("，") || "跳过损坏区间";
-  const node = el("div", "gap");
-  node.append(icon("split"), text + " · " + label);
+  return text + " · " + label;
+}
+function showGap(g, right) {
+  const label = gapLabel(g);
+  const node = report.segments.length ?
+    button("gap", "断点对照 · " + label, () => inspectGap(g, right)) : el("div", "gap");
+  node.append(icon("split"), el("span", "", label));
+  if (report.segments.length) node.append(el("span", "edgeLink", "断点对照"));
   $("segments").append(node);
 }
 function timeline() {
@@ -216,10 +222,10 @@ function timeline() {
     const gap = next && gaps.get(next.start_ms);
     const limit = next ? (gap?.start_ms ?? (gap ? s.last_ms : next.start_ms)) : origin + duration;
     if (cursor < s.start_ms) {
-      const lost = el("span", "loss");
-      const known = gaps.get(s.start_ms)?.start_ms === cursor;
-      lost.title = known ? time(cursor) + " – " + time(s.start_ms) : "两段之间缺少可靠时间边界";
-      if ((s.start_ms - cursor) / duration > .14) lost.textContent = known ? "跳过" : "未知";
+      const cut = gaps.get(s.start_ms);
+      const lost = cut ? button("loss", "断点对照 · " + gapLabel(cut),
+        () => inspectGap(cut, i)) : el("span", "loss");
+      if ((s.start_ms - cursor) / duration > .14) lost.textContent = cut ? "对照" : "未知";
       add(lost, s.start_ms - cursor);
     }
     const bar = button("portion", "片段 " + (i + 1) + " · " + clockRange(s), () => select(i, true));
@@ -263,10 +269,10 @@ function render() {
   $("segments").scrollTop = 0;
   const preceding = new Map(gaps.map(g => [g.resume_ms, g]));
   segments.forEach((s, i) => {
-    if (preceding.has(s.start_ms)) showGap(preceding.get(s.start_ms));
+    if (preceding.has(s.start_ms)) showGap(preceding.get(s.start_ms), i);
     drawSegment(s, i);
   });
-  if (preceding.has(undefined)) showGap(preceding.get(undefined));
+  if (preceding.has(undefined)) showGap(preceding.get(undefined), segments.length);
   if (report.error) {
     $("segments").append(el("p", "", issues[report.error] || "不支持的录制结构，请查看报告。"));
     $("validation").replaceChildren(icon("info"), "未生成任何文件");
@@ -403,6 +409,7 @@ $("guide").onclick = () => {
   const area = modal("如何复核恢复结果");
   for (const text of [
     "默认展示第 7 号分片丢失后的帆船录屏。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
+    "点斜纹缺口或「断点对照」逐帧核对两侧的画面。每一侧都只在本段移动。PNG 保存当前解码画面，不含音频。",
     "逐片对照从原始分片开始，两种策略各试一次。示例中点一行即可预览，本地目录只提供只读对照。",
     "勾选「多选」后可以同时移除多个分片，再点已缺编号可以还原该片。取消多选时只保留最后选中的缺片。",
     ...(!singleExample ? ["标题旁可切换双轨或透明示例。"] : []),
@@ -721,6 +728,7 @@ function markSlots() {
   $("reset").disabled = omitted.length === 0;
 }
 async function analyze(missing, file, initialPrefix = false, seekPrefix = false) {
+  if ($("edges").open) $("edges").close();
   const version = ++generation;
   const load = file !== undefined || !worker;
   const isSample = load ? !file : sample;

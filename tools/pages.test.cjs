@@ -161,3 +161,52 @@ test("compare voyage loss cases offline and seek directly to the first additiona
   await page.uncheck("#prefix");
   await page.waitForSelector("#summary:text('86 帧')");
 });
+
+test("compare gap edges offline with the keyboard and keep inspections inside each segment", async t => {
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
+  t.after(() => browser.close());
+  const page = await browser.newPage({offline:!live, viewport:{width:1366, height:860}});
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto(url, {waitUntil:"load", timeout:45000});
+  await page.context().setOffline(true);
+  page.setDefaultTimeout(10000);
+  const left = page.locator(".edge[data-side=before]");
+  const right = page.locator(".edge[data-side=after]");
+  async function expectFrame(panel, ms) {
+    await panel.locator("canvas[aria-label*=' " + ms + " 毫秒']:visible").waitFor();
+    assert.ok(await panel.locator(".edgeFoot button").isEnabled());
+  }
+  await page.waitForFunction(() => document.querySelector("video").readyState >= 2);
+  const player = await page.locator("#video").getAttribute("src");
+  await page.locator("#timeline button.loss").press("Enter");
+  await expectFrame(left,3281);
+  await expectFrame(right,4188);
+  assert.match(await left.innerText(), /6:48645, 6:59591/);
+  assert.match(await right.innerText(), /8:43990, 8:64952/);
+  assert.match(await page.locator("#edgeSummary").textContent(), /03.352.*04.188/);
+  assert.equal(await left.locator(".plain").last().getAttribute("aria-disabled"), "true");
+  assert.equal(await right.locator(".plain").first().getAttribute("aria-disabled"), "true");
+  await left.locator(".plain").first().press("ArrowLeft");
+  await expectFrame(left,3211);
+  await right.locator(".plain").last().press("Enter");
+  await expectFrame(right,4258);
+  await expectFrame(left,3211);
+  await left.locator(".edgeControls .link").click();
+  await expectFrame(left,3281);
+  for (const width of [320,390,740,1300]) {
+    await page.setViewportSize({width, height:800});
+    assert.ok(await page.locator("#edges").evaluate(d => d.scrollWidth <= d.clientWidth + 1));
+  }
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator("#video").getAttribute("src"), player);
+  await page.locator("#slots button").nth(15).click();
+  await page.locator("button.gap").filter({hasText:"15 号"}).click();
+  await left.locator("canvas:visible").waitFor();
+  assert.equal(await right.locator("canvas").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.locator("#slots button").nth(0).click();
+  await page.locator("#summary").filter({hasText:"没有可导出"}).waitFor();
+  assert.equal(await page.locator("button.gap").count(), 0);
+  assert.deepEqual(errors, []);
+});

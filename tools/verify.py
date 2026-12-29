@@ -183,7 +183,7 @@ def main():
         return
     version = run("ffmpeg", "-version", capture_output=True).stdout.splitlines()[0]
     print(version, flush=True)
-    run("node", "--test", "tools/cli.test.mjs", "tools/decode.test.mjs")
+    run("node", "--test", "tools/cli.test.mjs", "tools/decode.test.mjs", "tools/picture.test.mjs")
     run(sys.executable, "tools/opus_check.py")
     run("node", "tools/build-demo.mjs")
     with tempfile.TemporaryDirectory() as tmp:

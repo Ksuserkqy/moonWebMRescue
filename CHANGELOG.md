@@ -4,6 +4,7 @@
 
 ## 未发布
 
+- 点时间线缺口查看两侧真实保留帧。各侧可独立逐帧检查和下载 PNG，网页支持 VP8 透明度，测试用 FFmpeg 对照画面。
 - 新增相邻画面查询 `frame_window`、按精确帧时间取解码包的 `frame_packets` 及命令行 `--around-ms`。缺口中没有精确命中，两侧仍能查看各自的时间与来源。
 
 ## [v0.4.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.4.0) · 2026-12-28

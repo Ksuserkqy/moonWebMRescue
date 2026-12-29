@@ -14,7 +14,7 @@ const core = join(process.env.MOON_HOME || join(homedir(), ".moon"), "lib/core")
 const escape = s => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 const licenses = [text("LICENSE"), text(join(core, "LICENSE")), text(join(core, "NOTICE"))];
 execFileSync("moon", ["build", "web", "--target", "js", "--release"], { cwd: root, stdio: "inherit" });
-const worker = [text("_build/js/release/build/web/web.js"), text("web/decode.js"), text("web/worker.js")].join("\n");
+const worker = [text("_build/js/release/build/web/web.js"), text("web/picture.js"), text("web/decode.js"), text("web/worker.js")].join("\n");
 const samples = [
   ["voyage", "湖上帆影", "单轨示例"],
   ["av", "音画同步", "双轨示例"],
@@ -30,7 +30,7 @@ for (const [name, title, label] of samples) {
     encoded(folder + "chunks/" + String(i).padStart(3, "0") + ".bin"));
   options.push('<option value="' + name + '" data-title="' + title + '">' + label + '</option>');
 }
-const app = text("web/app.js").replace(/\r\n?/g, "\n");
+const app = [text("web/app.js"), text("web/edges.js")].join("\n").replace(/\r\n?/g, "\n");
 const content = {
   STYLE: text("web/style.css"),
   APP: app,

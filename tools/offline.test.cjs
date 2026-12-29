@@ -724,3 +724,57 @@ test("loss profile matches the CLI without replacing active media or real folder
   assert.equal(await page.locator("#impactRows .impactRow").count(), 4);
   assert.deepEqual(faults, []);
 });
+
+// Decode the intact synthetic recording only in this independent oracle.
+// Pixel formats can differ by a few RGB levels after browser color conversion.
+// An alpha mask must survive the PNG round trip byte for byte.
+function compareStill(example, pts, png) {
+  const files = path.join(root, "fixtures/chrome", example, "chunks");
+  const control = Buffer.concat(fs.readdirSync(files).filter(f => f.endsWith(".bin")).sort()
+    .map(f => fs.readFileSync(path.join(files, f))));
+  const decode = (input, args, filter) => {
+    const r = spawnSync("ffmpeg", ["-nostdin", "-v", "error", "-xerror", ...args, "-i", "pipe:0",
+      "-map", "0:v:0", "-vf", filter, "-frames:v", "1", "-pix_fmt", "rgba",
+      "-f", "rawvideo", "pipe:1"], {input, maxBuffer: 8 * 1024 * 1024});
+    assert.equal(r.status, 0, r.stderr?.toString());
+    return r.stdout;
+  };
+  assert.equal(png.subarray(1, 4).toString(), "PNG");
+  const pixels = decode(png, [], "null");
+  const source = decode(control, ["-copyts", "-c:v", "libvpx"], "select=eq(pts\\," + pts + ")");
+  assert.equal(pixels.length, source.length);
+  assert.ok(source.length > 0);
+  let difference = 0, count = 0, translucent = 0;
+  for (let i = 0; i < source.length; i += 4) {
+    const alpha = source[i+3];
+    if (pixels[i+3] !== alpha) assert.fail("different opacity at pixel " + i/4);
+    if (alpha > 0 && alpha < 255) translucent++;
+    if (alpha >= 64) {
+      for (let c = 0; c < 3; c++) difference += Math.abs(pixels[i+c] - source[i+c]);
+      count += 3;
+    }
+  }
+  assert.equal(translucent > 0, example === "alpha");
+  console.log(example, pts, "ms, mean RGB delta", (difference / count).toFixed(3), "alpha matched");
+  assert.ok(difference / count < 4);
+}
+
+test("gap pictures follow the original VP8 clock and export verified PNGs including opacity", async t => {
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
+  t.after(() => browser.close());
+  const {page, faults} = await open(browser, 1366, 860);
+  for (const [name, a, b] of [["voyage", 3281, 4188], ["av", 1538, 2519], ["alpha",1598,2501]]) {
+    if (name !== "voyage") await page.selectOption("#examples",name);
+    await page.locator("#segments button.gap").first().press("Enter");
+    for (const [side, pts] of [["before", a], ["after", b]]) {
+      const panel = page.locator('.edge[data-side="' + side + '"]');
+      await panel.locator("canvas:visible").waitFor();
+      assert.match(await panel.locator("canvas").getAttribute("aria-label"), new RegExp(pts + " 毫秒"));
+      const png = await download(page, panel.locator(".edgeFoot button"));
+      compareStill(name, pts, png);
+    }
+    await page.keyboard.press("Escape");
+    assert.ok((await readSummary(page)).decode === undefined);
+  }
+  assert.deepEqual(faults, []);
+});
