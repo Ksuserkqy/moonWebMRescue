@@ -452,6 +452,85 @@ test "metadata ends a live cluster and clears prediction without promoting embed
 }
 
 ///|
+test "anchored metadata owns even a torn payload with a plausible Cluster inside" {
+  let first = head + cluster(0)
+  let expected = recover([first]).output(0)
+  let inner = cluster(4)
+  for
+    id in [
+      b"\x1c\x53\xbb\x6b", b"\x12\x54\xc3\x67", b"\x11\x4d\x9b\x74", b"\xec",
+    ] {
+    for
+      (suffix, reason) in [
+        (b"\xfe" + inner, "truncated_metadata"),
+        (b"", "truncated_metadata"),
+        (b"\x40", "truncated_metadata"),
+        (b"\x01\xff\xff\xff\xff\xff\xff\xfe" + inner, "truncated_metadata"),
+        (b"\x00" + inner, "invalid_metadata_size"),
+        (b"\xff" + inner, "invalid_metadata_size"),
+      ] {
+      let tail = id + suffix
+      let chunks = [first + tail, b"", cluster(8)]
+      let plan = recover(chunks)
+      assert_eq(plan.report.segments.map(s => s.start_ms), [0, 8])
+      assert_true(plan.output(0) == expected && plan.frame_at(4) is None)
+      let gap = plan.report.gaps[0]
+      assert_true(gap.missing == [1] && gap.start_ms is None)
+      assert_eq(gap.resume_ms, Some(8))
+      assert_eq(gap.discarded.length(), 1)
+      assert_eq(gap.discarded[0].reason, reason)
+      assert_true(replay(chunks, gap.discarded[0].source) == tail)
+    }
+    // A marker in arbitrary bytes after a gap cannot claim the whole run.
+    let unanchored = recover([first, b"", id + b"\xfe" + inner])
+    assert_true(unanchored.report.segments.map(s => s.start_ms) == [0, 4])
+  }
+}
+
+///|
+test "a torn Segment index still terminates an anchored live Cluster" {
+  let first = head + live(0)
+  let expected = recover([first]).output(0)
+  for id in [b"\x1c\x53\xbb\x6b", b"\x12\x54\xc3\x67", b"\x11\x4d\x9b\x74"] {
+    let body = cluster(4) + b"\x00"
+    let tag = id + b"\x40" + Bytes::make(1, body.length().to_byte()) + body
+    for i in id.length()..<tag.length() {
+      let cut = tag[:i].to_owned()
+      for keep_prefix in [false, true] {
+        let plan = recover([first + cut], keep_prefix~)
+        assert_true(plan.output(0) == expected && plan.output(1) is None)
+        assert_eq(plan.report.segments[0].clusters[0].boundary, "metadata")
+        let d = plan.report.gaps[0].discarded[0]
+        assert_eq(d.reason, "truncated_metadata")
+        assert_eq(d.source.bytes, cut.length())
+      }
+    }
+    // Adjacent chunks can divide the ID, the VINT, or the opaque payload.
+    for i in 1..<tag.length() {
+      let chunks = [first + tag[:i].to_owned(), tag[i:].to_owned() + cluster(8)]
+      let plan = recover(chunks)
+      assert_true(plan.report.gaps.is_empty())
+      assert_true(plan.report.segments.map(s => s.start_ms) == [0, 8])
+    }
+    for i in 1..<id.length() {
+      assert_true(recover([first + id[:i].to_owned()]).output(0) is None)
+    }
+    let untrusted = [head + cluster(0), b"", live(4) + id + b"\xfe"]
+    assert_true(recover(untrusted, keep_prefix=true).output(1) is None)
+    // An identical torn index inside the coded frame is opaque data.
+    let embedded = id + b"\xfe" + body
+    let block = replace(key, 1, (144 + embedded.length()).to_byte()) + embedded
+    let valid = head + marker + b"\xff\xe7\x81\x00" + block + live(8)
+    let intact = recover([valid])
+    assert_true(intact.report.gaps.is_empty())
+    assert_eq(intact.report.segments[0].frames, 3)
+    assert_true(intact.frame_at(8).unwrap().key)
+  }
+  // Void is global and can occur inside a Cluster.
+  assert_true(recover([first + b"\xec\xfe"]).output(0) is None)
+}
+
+///|
 test "read version and unique track declarations guard every output" {
   let ebml_with_version = tagged(
     b"\x1a\x45\xdf\xa3", b"\x42\x82\x84webm\x42\xf7\x81\x01",

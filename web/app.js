@@ -44,6 +44,8 @@ const issues = {
   truncated_live_cluster: "流式视频簇被截断",
   incomplete_tail: "丢弃末尾的残缺字节",
   truncated_cluster: "视频簇被截断",
+  truncated_metadata: "索引或元数据被截断",
+  invalid_metadata_size: "无法确认索引或元数据的长度",
   unconfirmed_end: "无法确认簇的结束位置",
   unframed_bytes: "有效起点之前的残余字节",
   invalid_opus: "Opus 包不完整或不符合支持的分帧格式",

@@ -9,6 +9,8 @@ fn byte_range(s : @rescue.Source) -> String {
 fn discard_reason(code : String) -> String {
   match code {
     "truncated_cluster" | "truncated_live_cluster" => "视频簇被截断"
+    "truncated_metadata" => "索引或元数据被截断"
+    "invalid_metadata_size" => "无法确认索引或元数据的长度"
     "incomplete_tail" => "末尾字节不完整"
     "unconfirmed_end" => "无法确认视频簇的结束位置"
     "unframed_bytes" => "未识别为完整元素"
