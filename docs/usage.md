@@ -4,6 +4,8 @@
 
 以下命令均从仓库根目录运行。
 
+在[公开演示](https://ksuserkqy.github.io/moonWebMRescue/)标题旁切换帆船与[音频晚到](https://ksuserkqy.github.io/moonWebMRescue/#late-audio)。点「保存离线版」会保存两份合成样例及完整工具，不会带上自己打开的文件。
+
 ## 离线体验
 
 从 [最新正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 下载以 `-offline.html` 结尾的文件，直接用新版 Chrome 打开。需要命令行时，下载 `-cli.zip` 并按[包内说明](cli.md)运行。也可以安装 MoonBit 与 Node.js 24，在仓库根目录自行构建。

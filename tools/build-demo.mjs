@@ -24,7 +24,7 @@ const samples = [
 const options = [];
 const chunks = {}, catalogs = {};
 for (const [name, title, label] of samples) {
-  if (pages && name !== "voyage") continue;
+  if (pages && !["voyage", "late"].includes(name)) continue;
   const folder = name === "late" ? "examples/late-audio/" : "fixtures/chrome/" + name + "/";
   const sample = JSON.parse(text(folder + "capture.json"));
   chunks[name] = Array.from({ length: sample.expected_count }, (_, i) =>
@@ -40,6 +40,7 @@ const content = {
   STYLE: text("web/style.css"),
   APP: app,
   HASH: createHash("sha256").update(app).digest("base64"),
+  EDITION: pages ? "pages" : "full",
   OPTIONS: options.join(""),
   LICENSE: escape(licenses.join("\n\n")),
   WORKER: Buffer.from(worker).toString("base64"),

@@ -19,7 +19,7 @@ async function download(page, selector) {
   return fs.readFileSync(await file.path());
 }
 
-test("Pages only ships the voyage demo and keeps working after disconnect", async t => {
+test("Pages only ships voyage and late audio and keeps working after disconnect", async t => {
   if (!live) assert.deepEqual(fs.readdirSync(directory), ["index.html"]);
   const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
   t.after(() => browser.close());
@@ -31,6 +31,7 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   page.on("pageerror", e => errors.push(e.message));
   page.on("console", e => { if (e.type() === "error") errors.push(e.text().slice(0, 100)); });
   const response = await page.goto(url, {waitUntil:"load", timeout:45000});
+  assert.equal(await page.locator("#offline").isVisible(), live);
   if (live) {
     assert.equal(response.status(), 200);
     assert.equal(page.url(), url);
@@ -51,15 +52,28 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   page.setDefaultTimeout(15000);
   await page.waitForFunction(() => document.querySelector("video").readyState >= 2);
   const demos = JSON.parse(await page.locator("#demo").textContent());
-  assert.deepEqual(Object.keys(demos), ["voyage"]);
-  assert.equal(demos.voyage.length, 16);
-  for (const [i, encoded] of demos.voyage.entries()) {
-    const file = "fixtures/chrome/voyage/chunks/" + String(i).padStart(3, "0") + ".bin";
-    assert.ok(fs.readFileSync(path.join(root, file)).equals(Buffer.from(encoded, "base64")));
+  const catalogs = JSON.parse(await page.locator("#catalogs").textContent());
+  assert.deepEqual(Object.keys(demos), ["voyage", "late"]);
+  assert.deepEqual(Object.keys(catalogs), ["voyage", "late"]);
+  for (const [name, folder, count] of [
+    ["voyage", "fixtures/chrome/voyage/chunks", 16],
+    ["late", "examples/late-audio/chunks", 19]
+  ]) {
+    assert.equal(demos[name].length, count);
+    assert.equal(catalogs[name].expected_count, count);
+    for (const [i, encoded] of demos[name].entries()) {
+      const file = path.join(root, folder, String(i).padStart(3, "0") + ".bin");
+      const bytes = fs.readFileSync(file);
+      assert.ok(bytes.equals(Buffer.from(encoded, "base64")), file);
+      assert.equal(catalogs[name].sha256[i], createHash("sha256").update(bytes).digest("hex"), file);
+    }
   }
-  assert.equal(await page.locator("#examples option").count(), 1);
-  assert.ok(await page.locator("#examples").isHidden());
-  assert.equal(await page.locator("#kind").textContent(), "缺片示例");
+  assert.deepEqual(await page.locator("#examples option").evaluateAll(items => items.map(o => o.value)),
+    ["voyage", "late"]);
+  assert.ok(await page.locator("#examples").isVisible());
+  assert.ok(await page.locator("#kind").isHidden());
+  assert.equal(await page.locator("#examples").inputValue(), "voyage");
+  assert.equal(await page.locator("#slots button[aria-pressed=true]").innerText(), "07");
   assert.match(await page.locator("#summary").textContent(), /98 帧/);
   if (process.env.CAPTURE_DIR) {
     await page.screenshot({path: path.join(process.env.CAPTURE_DIR, "pages.png"),
@@ -101,7 +115,59 @@ test("Pages only ships the voyage demo and keeps working after disconnect", asyn
   assert.match(await page.locator("#details").textContent(), /MIT License/);
   assert.deepEqual(errors, []);
   assert.deepEqual(requests, beforeInspection, "media operations must not request anything");
-  console.log("Original slots: 16; playback, decode, 98 → 86 → 94 → 0 → 110, save, reimport and numbered chunks passed");
+  console.log("Embedded chunks: voyage 16, late 19. Playback, decode, 98 → 86 → 94 → 0 → 110, save, reimport and numbered chunks passed");
+  await page.close();
+});
+
+test("the late audio Pages link seeks and verifies both tracks after disconnect", async t => {
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
+  t.after(() => browser.close());
+  const page = await browser.newPage({offline:!live, viewport:{width:390,height:844}});
+  const errors = [], requests = [];
+  page.on("pageerror", e => errors.push(e.message));
+  page.on("request", r => {
+    if (r.url().startsWith("http")) requests.push([r.method(), r.url().split("#")[0]]);
+  });
+  await page.goto(url + "#late-audio", {waitUntil:"load", timeout:45000});
+  if (live) await page.context().setOffline(true);
+  page.setDefaultTimeout(15000);
+  await page.waitForFunction(() => document.querySelector("video").readyState >= 2);
+  assert.equal(await page.locator("#offline").isVisible(), live);
+  assert.equal(await page.locator("#examples").inputValue(), "late");
+  assert.ok(await page.locator("#examples").isVisible());
+  assert.ok(await page.locator("#kind").isHidden());
+  assert.match(await page.locator("#audioDetail").innerText(), /晚 658 ms/);
+  await page.click("#firstSound");
+  await page.waitForFunction(() => {
+    const video = document.querySelector("video");
+    return video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - 0.658) < 0.002;
+  });
+  await page.click("#verify");
+  await page.locator("#validation[data-state=passed]").waitFor();
+  await page.locator("#audioHint").filter({hasText:"解码峰值"}).waitFor();
+  await page.locator("#wave").waitFor();
+  assert.ok(await page.locator("#wave").evaluate(canvas => {
+    const {data} = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 8 && data[i+1] === 101 && data[i+2] === 84 && data[i+3]) return true;
+    }
+    return false;
+  }), "decoded peaks must be visible on the audio canvas");
+  await page.click("#report");
+  const {report, decode} = JSON.parse(await download(page, "#save"));
+  assert.deepEqual(report.missing, []);
+  assert.equal(report.segments.length, 1);
+  assert.equal(report.segments[0].frames, 70);
+  assert.equal(report.segments[0].audio.packets, 70);
+  assert.equal(report.segments[0].onset.offset_ms, 658);
+  assert.deepEqual(decode.segments.map(s => [s.video, s.audio]), [[70, 70]]);
+  await page.keyboard.press("Escape");
+  await page.selectOption("#examples", "voyage");
+  await page.locator("#summary").filter({hasText:"98 帧"}).waitFor();
+  assert.equal(await page.locator("#slots button[aria-pressed=true]").innerText(), "07");
+  assert.ok(await page.locator("#audioDetail").isHidden());
+  assert.deepEqual(errors, []);
+  assert.deepEqual(requests, live ? [["GET", url]] : []);
   await page.close();
 });
 
