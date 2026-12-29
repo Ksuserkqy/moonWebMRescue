@@ -1,6 +1,6 @@
 # 90 秒复现 WebMRescue
 
-[打开帆船演示](https://ksuserkqy.github.io/moonWebMRescue/) · [下载三样例版本](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [回到项目首页](../README.md)
+[打开帆船演示](https://ksuserkqy.github.io/moonWebMRescue/) · [下载四样例版本](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [回到项目首页](../README.md)
 
 浏览器录屏常常分片上传。假设中间两次上传失败，手里只剩编号不连续的文件，原片也已经不在了。开发者要决定哪些画面能保留，缺口在哪里，交付给下游的某一帧究竟来自哪里。
 
@@ -48,6 +48,14 @@
 ## 只有分片时
 
 从「打开录屏」选择仓库的 `fixtures/chunks/`。窗口会列出 4 个匹配文件，现存编号从 0 到 4。末片编号填 4，确认后得到两段各 10 帧的结果。再选择它的上级目录 `fixtures/`，这次会直接按清单加载，缺口和来源相同。
+
+## 20 秒核对晚到的音频
+
+在完整离线版选择「晚到示例」。先预览开头的画面，再点「验证解码」。音轨前端的斜纹表示原录制还没有音频包。点「首包」定位到 658 毫秒，画面计数从 0 开始，此时显示 FRAME 9。点「预热结束」定位到第三包的 775 毫秒。原始时间不变，播放器默认静音。
+
+![首包位置与本地解码得到的脉冲](late-audio.png)
+
+点「查看明细」，在片段 01 下找到首个 Opus 包的 959 字节。命令行可用 `moon run . -- --manifest examples/late-audio/capture.json` 查同一范围。为何能多保留 12 帧，而首包前只有 10 帧？旧版在 832 毫秒的下一个独立关键帧才恢复，另外两帧位于音频到达和重新起播之间。[逐包复核](audio.md#首包晚到)
 
 ## 换一份录制再试
 

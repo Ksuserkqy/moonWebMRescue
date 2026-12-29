@@ -337,6 +337,79 @@ test("built-in AV and alpha examples play and export the CLI bytes", async t => 
   await page.close();
 });
 
+test("late audio exposes source bytes and seek points, with decoded peaks only for the current input", async t => {
+  const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
+  t.after(() => browser.close());
+  const { page, faults } = await open(browser, 1280, 800, "#late-audio");
+  const detail = page.locator("#audioDetail");
+  const wave = page.locator("#wave");
+  async function firstPeakPosition() {
+    if (!await wave.isVisible()) return null;
+    return wave.evaluate(canvas => {
+      const { width, height } = canvas;
+      const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
+      // A silent baseline alone must not pass for decoded signal.
+      for (let x = 0; x < width; x++) {
+        let run = 0;
+        for (let i = 4 * x; i < data.length; i += 4 * width) {
+          const green = data[i] === 8 && data[i+1] === 101 && data[i+2] === 84 && data[i+3] > 0;
+          run = green ? run + 1 : 0;
+          if (run >= 3) return x / width;
+        }
+      }
+      return null;
+    });
+  }
+  assert.equal(await page.locator("#examples").inputValue(), "late");
+  await detail.filter({ hasText: "晚 658 ms" }).waitFor();
+  assert.match(await detail.innerText(), /10 帧/);
+  assert.equal(await firstPeakPosition(), null);
+  for (const [button, seconds] of [["#firstSound", 0.658], ["#warmSound", 0.775]]) {
+    await page.click(button);
+    await page.waitForFunction(target => {
+      const video = document.querySelector("video");
+      return video.readyState >= 2 && !video.seeking && Math.abs(video.currentTime - target) < 0.002;
+    }, seconds);
+  }
+  await page.click("#verify");
+  await page.waitForSelector("#validation[data-state=passed]", { timeout: 20000 });
+  await page.locator("#audioHint").filter({ hasText: "解码峰值" }).waitFor();
+  const summary = await readSummary(page);
+  assert.deepEqual(summary.report.missing, []);
+  assert.equal(summary.report.segments.length, 1);
+  const [segment] = summary.report.segments;
+  assert.equal(segment.frames, 70);
+  assert.equal(segment.audio.packets, 70);
+  assert.equal(segment.onset.offset_ms, 658);
+  assert.equal(segment.onset.leading_frames, 10);
+  const peak = await firstPeakPosition();
+  const duration = Math.max(segment.last_ms, segment.audio.last_ms + 60);
+  assert.ok(peak !== null && peak >= 658 / duration, "decoded signal must follow the video-only lead");
+  // In chunk 001 the 963-byte SimpleBlock payload begins at 4771 with a 4-byte frame header.
+  assert.deepEqual(segment.onset.first_packet, {
+    first_chunk: 1, first_offset: 4775, last_chunk: 1, end_offset: 5734, bytes: 959
+  });
+  assert.equal(summary.decode.status, "passed");
+  assert.equal(summary.decode.segments[0].video, 70);
+  assert.equal(summary.decode.segments[0].audio, 70);
+  assert.doesNotMatch(JSON.stringify(summary), /"[^"]*(?:peaks|envelope|waveform|pcm)[^"]*":/i);
+
+  await page.locator("#slots button").nth(7).click();
+  const changed = await readSummary(page);
+  assert.deepEqual(changed.report.missing, [7]);
+  assert.equal(changed.decode, undefined);
+  assert.equal(await firstPeakPosition(), null);
+  await page.selectOption("#examples", "voyage");
+  await page.locator("#summary").filter({ hasText: "98 帧" }).waitFor();
+  assert.ok(await detail.isHidden());
+  await page.selectOption("#examples", "late");
+  await detail.filter({ hasText: "晚 658 ms" }).waitFor();
+  assert.equal(await page.locator("#slots [aria-pressed=true]").count(), 0);
+  assert.deepEqual((await readReport(page)).missing, []);
+  assert.equal(await firstPeakPosition(), null);
+  assert.deepEqual(faults, []);
+});
+
 test("WebCodecs checks each recovered track and never reuses stale results", async t => {
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || "chrome" });
   t.after(() => browser.close());

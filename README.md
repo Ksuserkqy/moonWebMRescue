@@ -39,11 +39,17 @@
 
 [查看前六项对照图](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/comparison.png) · [复现 FFmpeg 逐帧比对](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#核对发布附件)
 
+### 开头有画面，为什么听不到声音？
+
+打开[完整版离线网页](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest)，在标题旁选「晚到示例」，点「验证解码」。前 10 幅画面没有对应的音频包。点「首包」会停在 658 毫秒，点「预热结束」会停在 775 毫秒。展开报告可核对首包来自 001 号分片的 `[4775, 5734)`。
+
+同一份 Chrome 录制，旧版丢掉了开头 12 帧。现在 70 帧画面和 70 个音频包都能保留。[查看音轨截图](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/late-audio.png) · [复核原始压缩包、像素和 201,600 个采样](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/audio.md#首包晚到)
+
 ## 直接下载
 
 [GitHub Releases](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) 提供以下文件，均可免登录下载。
 
-- **离线网页**　用新版 Chrome 打开 `-offline.html`，可切换帆船、双轨和透明度三个合成样例，无需启动服务器。
+- **离线网页**　用新版 Chrome 打开 `-offline.html`，可切换帆船、音画同步、音频晚到和透明画布四个合成样例，无需启动服务器。
 - **命令行**　解压 `-cli.zip`，进入含有 `webmrescue.js` 的目录，用 Node.js 24 运行 `node webmrescue.js`。包内附[五秒缺片样例与操作说明](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/cli.md)，无需安装 MoonBit。
 - **校验文件**　把 `SHA256SUMS.txt` 和两个下载文件放在同一目录，可用 `shasum -a 256 -c SHA256SUMS.txt` 核对。
 

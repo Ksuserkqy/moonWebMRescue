@@ -110,6 +110,21 @@
         </div>
         <div id="scale"></div>
         <div id="timeline" aria-label="点击保留区间预览片段，点击缺口对照画面"></div>
+        <section id="audioDetail" aria-labelledby="audioTitle" hidden>
+          <div class="heading">
+            <h2 id="audioTitle"></h2>
+            <span id="soundOffset"></span>
+            <div class="audioJumps">
+              <button class="link" id="firstSound"></button>
+              <button class="link" id="warmSound"></button>
+            </div>
+          </div>
+          <div class="waveTrack" aria-hidden="true">
+            <canvas id="wave" width="2048" height="88"></canvas>
+            <i id="audioNeedle"></i>
+          </div>
+          <div class="audioCaption"><p id="audioHint"></p><span id="waveRange"></span></div>
+        </section>
         <div id="repairNote" role="status" hidden></div>
         <div id="simulation">
           <div class="heading">

@@ -18,13 +18,14 @@ const worker = [text("_build/js/release/build/web/web.js"), text("web/picture.js
 const samples = [
   ["voyage", "湖上帆影", "单轨示例"],
   ["av", "音画同步", "双轨示例"],
+  ["late", "音频晚到", "晚到示例"],
   ["alpha", "透明画布", "透明示例"],
 ];
 const options = [];
 const chunks = {}, catalogs = {};
 for (const [name, title, label] of samples) {
   if (pages && name !== "voyage") continue;
-  const folder = "fixtures/chrome/" + name + "/";
+  const folder = name === "late" ? "examples/late-audio/" : "fixtures/chrome/" + name + "/";
   const sample = JSON.parse(text(folder + "capture.json"));
   chunks[name] = Array.from({ length: sample.expected_count }, (_, i) =>
     encoded(folder + "chunks/" + String(i).padStart(3, "0") + ".bin"));
@@ -34,7 +35,7 @@ for (const [name, title, label] of samples) {
     sha256:chunks[name].map(data => createHash("sha256").update(data, "base64").digest("hex"))};
   options.push('<option value="' + name + '" data-title="' + title + '">' + label + '</option>');
 }
-const app = [text("web/app.js"), text("web/edges.js")].join("\n").replace(/\r\n?/g, "\n");
+const app = [text("web/app.js"), text("web/audio.js"), text("web/edges.js")].join("\n").replace(/\r\n?/g, "\n");
 const content = {
   STYLE: text("web/style.css"),
   APP: app,

@@ -20,6 +20,8 @@ Select **逐片对照** beside the timeline to rank all 16 single losses. Select
 
 Download the [latest release](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest). Open the file ending in `-offline.html` in Chrome, or extract `-cli.zip` and run `node webmrescue.js` from the extracted folder with Node.js 24. The CLI includes the five-second fixture. Use `SHA256SUMS.txt` to verify the two downloads.
 
+Select **晚到示例** in the offline HTML and click **验证解码**. In this Chrome capture, ten pictures precede the first Opus packet. Jump to the first packet at 658 ms with **首包** or to the third at 775 ms with **预热结束**. The [waveform](late-audio.png) shows local decode peaks only after verification. All 70 pictures and 70 Opus packets keep their original timestamps. Run `moon run . -- --manifest examples/late-audio/capture.json` to locate the first audio payload at bytes [4775, 5734) in chunk 001.
+
 ## Use the MoonBit libraries
 
 Run `moon add Ksuserkqy/webmrescue@0.6.0` in your application. The [two-frame example](../MOONCAKES.md) recovers two VP8 segments from chunks 12 and 10, preserving the missing slot at 11. It runs on JavaScript, Native, Wasm and Wasm GC. The [registry package](https://mooncakes.io/docs/Ksuserkqy/webmrescue) also includes a standalone Opus packet inspector.
