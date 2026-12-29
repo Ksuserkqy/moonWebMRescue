@@ -9,6 +9,7 @@ fn report_document(
   report : @rescue.Report?,
   exported : Int32,
   trace : (Int32, @rescue.FrameTrace?)?,
+  backup : @rescue.BackupPlan?,
 ) -> Json {
   let validation = if report is Some(value) && value.integrity is Some(_) {
     "structure_and_checksums"
@@ -28,7 +29,28 @@ fn report_document(
       "frame": frame.map(@json.to_json).unwrap_or(@json.null),
     }
   }
+  if backup is Some(plan) && result is Object(fields) {
+    fields["backup"] = @json.to_json(plan)
+  }
   result
+}
+
+///|
+fn explain_backup(backup : @rescue.BackupPlan?) -> Unit {
+  guard backup is Some(plan) else { return }
+  println(
+    "核对 \{plan.candidates} 个备份，采用 \{plan.used} 个，补回 \{plan.fills.length()} 片，仍缺或摘要不符 \{plan.unresolved.length()} 片。",
+  )
+  for fill in plan.fills {
+    let reason = if fill.replaced {
+      "原件摘要不符"
+    } else {
+      "原件缺失"
+    }
+    println(
+      "分片 \{fill.chunk}（\{reason}）采用第 \{fill.candidate_index + 1} 个备份，SHA-256 与清单一致。",
+    )
+  }
 }
 
 ///|
@@ -40,10 +62,12 @@ fn respond(
   exported~ : Int32 = 0,
   zip~ : Bool = false,
   trace~ : (Int32, @rescue.FrameTrace?)? = None,
+  backup~ : @rescue.BackupPlan? = None,
 ) -> Unit {
   if json {
-    println(report_document(code, report, exported, trace).stringify())
+    println(report_document(code, report, exported, trace, backup).stringify())
   } else {
+    explain_backup(backup)
     if report is Some(value) {
       explain(value)
       if value.error is None && trace is Some((ms, frame)) {
@@ -52,6 +76,14 @@ fn respond(
     }
     if status == 2 && code is Some(reason) {
       let advice = match reason {
+        "backup_options" =>
+          "--backup 需要显式指定 --manifest，不能与 --loss-profile 或 --print-checksummed-manifest 同用。"
+        "sha256_required" =>
+          "请提供传输前保存的可信 SHA-256 清单。"
+        "backup_limit" =>
+          "清单槽位与备份文件合计不得超过 65,536 个。"
+        "input_too_large" =>
+          "原分片与备份合计不得超过 256 MiB，补片后也须符合该限制。"
         "around_options" =>
           "--around-ms 只能搭配输入参数、--keep-prefix 和 --json。"
         "invalid_around_ms" =>
@@ -105,7 +137,7 @@ fn main {
     Ok(opts) => opts
     Err(code) => return respond(json, 2, Some(code))
   }
-  let capture = match read_capture(opts.input) {
+  let capture = match read_capture(opts.input, backups=opts.backups) {
     Ok(capture) => capture
     Err(code) => return respond(json, 2, Some(code))
   }
@@ -130,25 +162,26 @@ fn main {
       Err(code) => respond(false, 2, Some(code))
     }
   }
-  let plan = match capture.analyze(opts.keep_prefix) {
+  let (plan, backup) = match capture.analyze(opts.keep_prefix) {
     Ok(value) => value
     Err(code) => return respond(json, 2, Some(code))
   }
   let report = Some(plan.report)
   let trace = opts.trace_ms.map(ms => (ms, plan.frame_at(ms)))
   if plan.report.error is Some(reason) {
-    return respond(json, 3, Some(reason), report~, trace~)
+    return respond(json, 3, Some(reason), report~, trace~, backup~)
   }
   if opts.around_ms is Some(ms) {
     let window = plan.frame_window(ms)
     if json {
-      let document = report_document(None, report, 0, None)
+      let document = report_document(None, report, 0, None, backup)
       if document is Object(fields) {
         fields["requested_ms"] = @json.to_json(ms)
         fields["frame_window"] = @json.to_json(window)
       }
       println(document.stringify())
     } else {
+      explain_backup(backup)
       explain_window(ms, window)
     }
     return
@@ -156,10 +189,10 @@ fn main {
   if opts.output is Some(dir) {
     let exported = plan.report.segments.length()
     let code = if opts.zip {
-      let text = report_document(None, report, exported, trace).stringify() +
+      let text = report_document(None, report, exported, trace, backup).stringify() +
         "\n"
       guard plan.zip_parts(@utf8.encode(text[:])) is Some(parts) else {
-        return respond(json, 4, Some("archive_limit"), report~, trace~)
+        return respond(json, 4, Some("archive_limit"), report~, trace~, backup~)
       }
       write_outputs(dir, 1, true, fn(_, emit) {
         for view in parts {
@@ -175,9 +208,18 @@ fn main {
       })
     }
     if code != "" {
-      return respond(json, 4, Some(code), report~, trace~)
+      return respond(json, 4, Some(code), report~, trace~, backup~)
     }
-    return respond(json, 0, None, report~, exported~, trace~, zip=opts.zip)
+    return respond(
+      json,
+      0,
+      None,
+      report~,
+      exported~,
+      trace~,
+      backup~,
+      zip=opts.zip,
+    )
   }
-  respond(json, 0, None, report~, trace~)
+  respond(json, 0, None, report~, trace~, backup~)
 }

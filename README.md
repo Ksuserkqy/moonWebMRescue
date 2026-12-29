@@ -112,6 +112,16 @@ moon run . -- --manifest private/capture.json --export --zip --out-dir private/b
 
 [使用指南](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md)说明编号、空槽、分片 SHA-256、报告字段和退出码。若在传输前保存可信摘要，还能隔离结构看似正常但内容已经改变的分片。MoonBit 应用也能在[自己的 JSON 文档中嵌入清单](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md#复用-moonbit-恢复库)，复用同一套字段校验。
 
+### 从改名备份找回缺片
+
+如果传输前已经保留可信的 SHA-256 分片清单，可指定一批备份文件，按内容找回缺失或损坏的整片。文件名和顺序都可以改变。没有匹配的编号继续隔离。操作只在内存里进行，原件保持不变。
+
+```sh
+moon run . -- --manifest private/capture.json --backup private/a.part --backup private/b.bin --json
+```
+
+使用自己的路径，也可以在仓库里运行[离线复现实验](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md#从备份找回缺片)。测试会临时移走帆船首片并改动 07 号中的一个比特，再用改名的备份找回这两片，核对 110 帧视频的完整输出。
+
 ## 怎样判断恢复质量
 
 **结构可读、能解码、与原片一致是三个不同问题。** MoonBit 检查边界、轨道、相邻依赖与关键帧。页面可逐段调用 WebCodecs 解码。对照实验另用 FFmpeg、ffprobe 和 libopus，按原始时间与编码载荷核对结果。恢复入口只接收实际存在的分片和空槽。

@@ -51,6 +51,25 @@ let result = @rescue.recover_numbered(
 
 用录制记录确认完整范围后调用 `series.manifest(first, last)`。生成的清单使用当前目录、通用 WebM 类型和包含两端的原始范围，没有 SHA-256。按清单逐个读取槽位，缺片保持为空，照常调用 `manifest.recover`。具体限制见[编号分片](usage.md#只有编号分片时)。
 
+### 从备份找回缺片
+
+在传输前保存[可信清单](cli.md#从改名的备份找回分片)。宿主计算输入的 SHA-256，原分片按编号放置，备份按选择顺序放置。空文件和缺片的字节与摘要均留空。不要将清单预期值当作实际测得的摘要。
+
+```mbt
+let selection = manifest.match_backups(observed, candidates)
+let result = manifest.recover_with_backups(chunks, observed, copies, candidates)
+```
+
+第一步可选，仅读取摘要，成功时返回 `Ok(BackupPlan)`。第二步返回 `Ok((recovery, plan))`，再检查 `recovery.report.error`。每个编号先保留已通过核对的原件，其次按顺序选择首个摘要匹配的备份。同一内容可填回多个编号。若所有备份均不匹配，原本缺失和摘要不符的分片仍分开报告。库接受至多 65,536 个备份，原件和备份合计、补回后的分片各受 256 MiB 限制。
+
+```sh
+moon test rescue/backup_wbtest.mbt --target all
+moon build --target js --release
+node --test --test-name-pattern=backup tools/cli.test.mjs
+```
+
+第一项在三个槽分别正常、缺失或损坏时遍历全部备份子集，共 216 种搭配。后一项使用真实摘要。临时副本丢失 00、07 号翻转一位，乱序备份含重复和无关文件。测试对比补片前完整输入和补片后导出的视频字节，并验证单独保存的清单可在原目录丢失后找回全部 16 片。所有输入来自合成分片，测试不读对照视频。
+
 ### 估算再丢一片的影响
 
 `@rescue.loss_profile(chunks, base=41)` 接收有序分片数组，保留空槽。成功时 `profile.trials` 依次提供原始编号 `trial.chunk` 及 `trial.whole.frames`、`trial.prefix.frames`。真实输入附带摘要时请使用 `manifest.loss_profile(chunks, observed=Some(digests))`，摘要格式与 `manifest.recover` 一致。逐次复用空槽数组，返回计数和诊断，不持有媒体载荷。详见[使用限制](usage.md#逐片评估丢失影响)。

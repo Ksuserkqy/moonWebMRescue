@@ -36,6 +36,21 @@ pub struct AudioWindow {
 }
 
 #derive(Eq, @json.ToJson)
+pub struct BackupFill {
+  chunk : Int32
+  candidate_index : Int32
+  replaced : Bool
+}
+
+#derive(Eq, @json.ToJson)
+pub struct BackupPlan {
+  fills : Array[BackupFill]
+  candidates : Int32
+  used : Int32
+  unresolved : Array[Int32]
+}
+
+#derive(Eq, @json.ToJson)
 pub struct Cluster {
   source : Source
   start_ms : Int32
@@ -118,7 +133,9 @@ pub struct Manifest {
 }
 pub fn Manifest::filename(Self, Int32) -> String?
 pub fn Manifest::loss_profile(Self, Array[Bytes], observed? : Array[String]?) -> Result[LossProfile, String]
+pub fn Manifest::match_backups(Self, Array[String], Array[String]) -> Result[BackupPlan, String]
 pub fn Manifest::recover(Self, Array[Bytes], observed? : Array[String]?, keep_prefix? : Bool) -> Result[Recovery, String]
+pub fn Manifest::recover_with_backups(Self, Array[Bytes], Array[String], Array[Bytes], Array[String], keep_prefix? : Bool) -> Result[(Recovery, BackupPlan), String]
 pub fn Manifest::with_sha256(Self, Array[String]) -> Result[Self, String]
 pub impl @json.FromJson for Manifest
 

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
-  readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+  readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
@@ -171,7 +171,7 @@ test("dense false markers produce a bounded diagnostic and never open an output"
   }
 });
 
-test("pre-transfer checksums isolate an opaque VP8 payload change missed by structural checks", t => {
+function voyageFolder(t) {
   const dir = sandbox(t);
   const fixture = resolve(import.meta.dirname, "../fixtures/chrome/voyage");
   mkdirSync(join(dir, "chunks"));
@@ -184,14 +184,18 @@ test("pre-transfer checksums isolate an opaque VP8 payload change missed by stru
   const first = print();
   assert.equal(first.status, 0);
   const spec = JSON.parse(first.stdout);
+  writeFileSync(join(dir, "checked.json"), first.stdout);
+  return {dir, spec, print, trusted: ["--manifest", "checked.json"]};
+}
+
+test("pre-transfer checksums isolate an opaque VP8 payload change missed by structural checks", t => {
+  const {dir, spec, print, trusted} = voyageFolder(t);
   assert.equal(spec.sha256.length, 16);
   assert.match(spec.sha256[0], /^[a-f0-9]{64}$/);
   const path = join(dir, "chunks", "007.bin");
   const original = readFileSync(path);
   const plain = run(dir, 0, ...manifest).report;
   assert.equal(plain.segments[0].frames, 110);
-  writeFileSync(join(dir, "checked.json"), first.stdout);
-  const trusted = ["--manifest", "checked.json"];
   assert.deepEqual(run(dir, 0, ...trusted).report.integrity, {checked: 16, mismatched: []});
   const profile = profileJSON(dir, ...trusted);
   assert.equal(profile.whole.frames, 110);
@@ -229,6 +233,97 @@ test("pre-transfer checksums isolate an opaque VP8 payload change missed by stru
   copyFileSync(join(dir, "checked.json"), join(dir, "capture.json"));
   assert.equal(print().status, 2, "must not replace a reference with unchecked digests");
   assert.equal(run(dir, 2, ...trusted, "--print-checksummed-manifest").error, "checksum_options");
+});
+
+test("renamed backups repair a missing header and mismatched payload without changing inputs", t => {
+  const {dir, trusted, spec} = voyageFolder(t);
+  const trace = ["--trace-ms", "3500"];
+  const save = ["--export", "--out-dir"];
+  const expected = run(dir, 0, ...trusted, ...trace, ...save, "baseline");
+  assert.equal(expected.backup, undefined);
+  assert.equal(expected.report.segments[0].frames, 110);
+  const first = join(dir, "chunks/000.bin");
+  const other = join(dir, "chunks/007.bin");
+  copyFileSync(first, join(dir, "乱序 copy"));
+  copyFileSync(other, join(dir, "not-007"));
+  rmSync(first);
+  const changed = readFileSync(other);
+  changed[changed.length >> 1] ^= 1;
+  writeFileSync(other, changed);
+  const flags = [...trusted, "--backup", "chunks/001.bin", "--backup", "not-007"];
+  const partial = run(dir, 3, ...flags, "--export", "--out-dir", "blocked");
+  assert.equal(partial.error, "missing_header");
+  assert.deepEqual(partial.backup.unresolved, [0]);
+  assert.deepEqual(partial.report.missing, [0]);
+  assert.deepEqual(partial.report.integrity.mismatched, []);
+  assert.ok(!existsSync(join(dir, "blocked")));
+  flags.push("--backup", "乱序 copy", "--backup", "not-007");
+  const result = run(dir, 0, ...flags, ...trace, ...save, "fixed");
+  const plan = {candidates: 4, used: 2, unresolved: [], fills: [
+    {chunk: 0, candidate_index: 2, replaced: false},
+    {chunk: 7, candidate_index: 1, replaced: true},
+  ]};
+  assert.deepEqual(result, {...expected, backup: plan});
+  assert.deepEqual(readFileSync(join(dir, "fixed/recovered-1.webm")),
+    readFileSync(join(dir, "baseline/recovered-1.webm")));
+  const around = run(dir, 0, ...flags, "--around-ms", "3500", "--keep-prefix");
+  assert.deepEqual(around.backup, plan);
+  assert.equal(around.report.keep_prefix, true);
+  const zipped = run(dir, 0, ...flags, ...trace, "--export", "--zip");
+  assert.deepEqual(zipped, result);
+  const zip = readFileSync(join(dir, "webmrescue.zip"));
+  assert.ok(zip.includes(JSON.stringify(zipped) + "\n"));
+  for (const secret of ["乱序 copy", "not-007", spec.sha256[0], spec.sha256[7]]) {
+    assert.ok(!zip.includes(secret));
+  }
+  const duplicate = run(dir, 4, ...flags, "--export", "--zip");
+  assert.equal(duplicate.error, "output_exists");
+  assert.deepEqual(duplicate.backup, plan);
+  assert.deepEqual(readFileSync(join(dir, "webmrescue.zip")), zip);
+  assert.ok(!existsSync(first));
+  assert.deepEqual(readFileSync(other), changed);
+});
+
+test("a separately saved manifest can place every renamed backup without a primary folder", t => {
+  const {dir, trusted} = voyageFolder(t);
+  const original = run(dir, 0, ...trusted);
+  mkdirSync(join(dir, "saved"));
+  copyFileSync(join(dir, "checked.json"), join(dir, "saved/checked.json"));
+  const names = readdirSync(join(dir, "chunks")).sort().reverse();
+  const args = names.flatMap(name => ["--backup", "chunks/" + name]);
+  const recovered = run(dir, 0, "--manifest", "saved/checked.json", ...args);
+  assert.deepEqual(recovered.report, original.report);
+  assert.equal(recovered.backup.used, names.length);
+  assert.deepEqual(recovered.backup.unresolved, []);
+  assert.equal(recovered.backup.fills[0].candidate_index, 15);
+  assert.deepEqual(readdirSync(join(dir, "saved")), ["checked.json"]);
+});
+
+test("backup matching requires trusted digests, explicit files and a shared byte budget", t => {
+  const {dir, trusted} = voyageFolder(t);
+  const missing = ["--backup", "nonexistent"];
+  for (const opts of [[], ["--input", "clip"], ["--chunks","parts","--range","41:45"],
+    [...trusted,"--print-checksummed-manifest"], [...trusted,"--loss-profile"]]) {
+    assert.equal(run(dir, 2, ...opts, ...missing).error, "backup_options");
+  }
+  assert.equal(run(dir, 2, ...manifest, ...missing).error, "sha256_required");
+  assert.equal(run(dir, 2, ...trusted, "--backup").error, "missing_argument");
+  assert.equal(run(dir, 2, ...trusted, ...missing).error, "file_not_found");
+  symlinkSync("chunks/000.bin", join(dir, "link"));
+  for (const source of ["link", "chunks"]) {
+    assert.equal(run(dir, 2, ...trusted, "--backup", source).error, "not_regular_file");
+  }
+  const file = join(dir, "extra");
+  writeFileSync(file, "");
+  truncateSync(file, 256 * 1024 * 1024);
+  assert.equal(run(dir, 2, ...trusted, "--backup", "extra").error, "input_too_large");
+  writeFileSync(file, "");
+  copyFileSync(join(dir, "checked.json"), join(dir, "capture.json"));
+  writeFileSync(join(dir, "chunks/000.bin"), "damaged");
+  const failed = run(dir, 3, ...trusted, "--backup", "extra");
+  assert.equal(failed.error, "header_mismatch");
+  assert.deepEqual(failed.backup, {candidates:1, used:0, fills:[], unresolved:[0]});
+  assert.match(human(dir, 3, "--backup", "extra"), /核对 1 个备份.*补回 0 片.*摘要不符 1 片/);
 });
 
 test("trace at an original millisecond respects numbering and never steps across a gap", t => {
