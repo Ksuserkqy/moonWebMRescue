@@ -25,6 +25,20 @@ node webmrescue.js --chunks fixtures/chunks --range 0:4 --export --zip --out-dir
 
 运行 `node webmrescue.js --loss-profile`。示例本来就缺 002，若再丢 001 或 003，可保留 15 帧。若再丢 004，只能保留 10 帧。每次只额外移除一片，原文件不变。可加 `--json` 或指定自己的清单。至少两个现存分片，最多 64 个槽位，总字节数 × 现存片数 × 2 不超过 512 MiB。
 
+## 从改名的备份找回分片
+
+需要在传输前从完整可信的分片生成过 SHA-256 清单。可以用 `node webmrescue.js --manifest session/capture.json --print-checksummed-manifest` 打印，另存为同目录下的 `checked.json`，并单独保管可信副本。随包的五秒样例本身缺片，无法补做这份清单。
+
+假设现在只剩部分分片，另有两个文件可能是丢失分片的备份。将下面的路径换成实际位置。
+
+```sh
+node webmrescue.js --manifest session/checked.json --backup cache/a.part --backup cache/b.bin --json
+```
+
+如果只剩单独保管的清单，清单所指的分片子目录已不存在，可以直接用备份恢复。每个 `--backup` 指定一个文件，路径相对于工作目录。程序按内容摘要匹配，与文件名和原编号无关。保留验证通过的原分片，缺失或摘要不符时选用第一个匹配的备份。补片只在内存里进行。核对结果后可追加 `--export --zip --out-dir result`。
+
+JSON 的 `backup.fills` 列出补回的原编号 `chunk`、从 0 开始的备份参数序号 `candidate_index` 及原件是否存在但摘要不符 `replaced`。`unresolved` 是仍未找回的编号，`report` 描述补片后的实际恢复结果。报告不含文件名或摘要。清单槽位和备份文件合计最多 65,536 个，原分片与全部备份合计最多 256 MiB，补片后的分片总量也须符合 256 MiB 上限。
+
 ## 分析自己的录屏
 
 ```sh

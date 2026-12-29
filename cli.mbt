@@ -14,6 +14,7 @@ priv struct Options {
   zip : Bool
   keep_prefix : Bool
   input : Input
+  backups : Array[String]
   output : String?
 }
 
@@ -31,6 +32,7 @@ fn decimal(raw : StringView) -> Int32? {
 ///|
 fn options(args : ArrayView[String]) -> Result[Options, String] {
   let mut input = None
+  let backups = []
   let mut directory = None
   let mut bounds = None
   let mut trace_ms = None
@@ -78,14 +80,17 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
       | "--keep-prefix"
       | "--print-checksummed-manifest"
       | "--zip" => ()
-      "--manifest" | "--input" | "--chunks" | "--out-dir" => {
+      "--manifest" | "--input" | "--chunks" | "--out-dir" | "--backup" => {
         guard i + 1 < args.length() &&
           !args[i + 1].is_empty() &&
           !args[i + 1].has_prefix("-") else {
           return Err("missing_argument")
         }
         let path = args[i + 1]
-        if args[i] == "--out-dir" {
+        if args[i] == "--backup" {
+          guard backups.length() < 65536 else { return Err("backup_limit") }
+          backups.push(path)
+        } else if args[i] == "--out-dir" {
           guard output is None else { return Err("multiple_outputs") }
           output = Some(path)
         } else if args[i] == "--chunks" {
@@ -123,6 +128,10 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
   }
   let checksums = args.contains("--print-checksummed-manifest")
   let profile = args.contains("--loss-profile")
+  if !backups.is_empty() &&
+    (!(input is Some(Manifest(_))) || checksums || profile) {
+    return Err("backup_options")
+  }
   if around_ms is Some(_) &&
     (export_files || checksums || profile || trace_ms is Some(_)) {
     return Err("around_options")
@@ -154,6 +163,7 @@ fn options(args : ArrayView[String]) -> Result[Options, String] {
     zip,
     keep_prefix: args.contains("--keep-prefix"),
     input: input.unwrap_or(Manifest("fixtures/capture.json")),
+    backups,
     output: if export_files {
       Some(output.unwrap_or("."))
     } else {
@@ -174,9 +184,11 @@ fn help() -> Unit {
     #|moon run . -- --loss-profile [--json]
     #|moon run . -- --chunks fixtures/chunks --range 0:4 --json
     #|moon run . -- --manifest capture.json --print-checksummed-manifest
+    #|moon run . -- --manifest checked.json --backup a.part --backup b.part --json
     #|
     #|默认只分析 fixtures/capture.json，不写文件。
     #|--manifest  使用清单所在目录下的编号分片，空文件视为缺片。
+    #|--backup    配合带 SHA-256 的 --manifest，按内容补齐缺失或损坏的分片。每个备份文件重复指定一次。
     #|--input     将一个 WebM 文件作为单个连续区间。
     #|--chunks    读取没有 capture.json 的目录，至少两个同系列 .bin 或 .part 文件。
     #|--range     配合 --chunks，原始首号:末号，含两端和所有缺片，例如 0:4。

@@ -16,7 +16,9 @@ extern "js" fn read_bytes(
   #|     let file = path;
   #|     if (filename) {
   #|       const dir = paths.join(paths.dirname(path), directory);
-  #|       if (!fs.lstatSync(dir).isDirectory()) return "invalid_directory";
+  #|       const parent = fs.lstatSync(dir, {throwIfNoEntry: false});
+  #|       if (!parent) return "missing_directory";
+  #|       if (!parent.isDirectory()) return "invalid_directory";
   #|       file = paths.join(dir, filename);
   #|     }
   #|     const stat = fs.lstatSync(file, {throwIfNoEntry: false});
@@ -65,6 +67,7 @@ fn read_file(
 priv struct Capture {
   manifest : @rescue.Manifest?
   chunks : Array[Bytes]
+  backups : Array[Bytes]
 }
 
 ///|
@@ -107,13 +110,17 @@ fn read_manifest(path : String) -> Result[@rescue.Manifest, String] {
 }
 
 ///|
-fn read_capture(input : Input) -> Result[Capture, String] {
+fn read_capture(
+  input : Input,
+  backups~ : Array[String] = [],
+) -> Result[Capture, String] {
   let limit = 268435456
   let (path, m) = match input {
     Single(file) =>
       return read_file(file, limit).map(data => {
         manifest: None,
         chunks: [data],
+        backups: [],
       })
     Manifest(path) =>
       match read_manifest(path) {
@@ -137,11 +144,24 @@ fn read_capture(input : Input) -> Result[Capture, String] {
       }
     }
   }
+  if !backups.is_empty() {
+    guard m.sha256 is Some(_) else { return Err("sha256_required") }
+    guard backups.length() <= 65536 - m.expected_count else {
+      return Err("backup_limit")
+    }
+  }
   let mut remaining = limit
   let chunks = []
   for slot in 0..<m.expected_count {
     guard m.filename(slot) is Some(filename) else { return Err("invalid_path") }
     match read_file(path, remaining, directory=m.directory, filename~) {
+      // A separately stored manifest may be the only surviving original.
+      Err("missing_directory") =>
+        if backups.is_empty() {
+          return Err("read_failed")
+        } else {
+          chunks.push(b"")
+        }
       Err(code) => return Err(code)
       Ok(data) => {
         remaining -= data.length()
@@ -149,7 +169,19 @@ fn read_capture(input : Input) -> Result[Capture, String] {
       }
     }
   }
-  Ok({ manifest: Some(m), chunks, })
+  // Always charge the full file size before allocation, including duplicate
+  // inputs and candidates which later prove unrelated to this recording.
+  let copies = []
+  for file in backups {
+    match read_file(file, remaining) {
+      Err(code) => return Err(code)
+      Ok(data) => {
+        remaining -= data.length()
+        copies.push(data)
+      }
+    }
+  }
+  Ok({ manifest: Some(m), chunks, backups: copies, })
 }
 
 ///|
@@ -211,19 +243,39 @@ extern "js" fn sha256(data : Bytes) -> String =
 fn Capture::analyze(
   self : Capture,
   keep_prefix : Bool,
-) -> Result[@rescue.Recovery, String] {
+) -> Result[(@rescue.Recovery, @rescue.BackupPlan?), String] {
   guard self.manifest is Some(m) else {
-    return Ok(@rescue.recover(self.chunks, keep_prefix~))
+    return Ok((@rescue.recover(self.chunks, keep_prefix~), None))
   }
-  m.recover(self.chunks, observed=self.observed(m), keep_prefix~)
+  let observed = self.observed(m)
+  if self.backups.is_empty() {
+    return m.recover(self.chunks, observed~, keep_prefix~).map(r => (r, None))
+  }
+  guard observed is Some(actual) else { return Err("sha256_required") }
+  m
+  .recover_with_backups(
+    self.chunks,
+    actual,
+    self.backups,
+    self.backups.map(slot_digest),
+    keep_prefix~,
+  )
+  .map(pair => (pair.0, Some(pair.1)))
+}
+
+///|
+fn slot_digest(data : Bytes) -> String {
+  if data.is_empty() {
+    ""
+  } else {
+    sha256(data)
+  }
 }
 
 ///|
 fn Capture::observed(self : Capture, m : @rescue.Manifest) -> Array[String]? {
   if m.sha256 is Some(_) {
-    Some(
-      self.chunks.map(data => if data.is_empty() { "" } else { sha256(data) }),
-    )
+    Some(self.chunks.map(slot_digest))
   } else {
     None
   }
