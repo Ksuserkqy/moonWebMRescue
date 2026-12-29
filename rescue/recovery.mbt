@@ -31,6 +31,7 @@ pub struct Cluster {
 #derive(Eq, ToJson)
 pub struct Segment {
   audio : AudioWindow?
+  onset : TrackStart?
   source : Source
   start_ms : Int32
   last_ms : Int32
@@ -331,7 +332,16 @@ fn Scan::scan(
         .unwrap_or(clusters[0].start_ms)
       let last_ms = progress.map(s => s.last_video).unwrap_or(self.previous)
       self.finish_gap(Some(start_ms))
+      let media : Media = {
+        run,
+        start: begin,
+        end,
+        start_ms,
+        last_ms,
+        anchors,
+      }
       self.segments.push({
+        onset: window.bind(a => media.track_start(video, a)),
         source,
         start_ms,
         last_ms,
@@ -339,7 +349,7 @@ fn Scan::scan(
         clusters,
         audio: window,
       })
-      self.media.push({ run, start: begin, end, start_ms, last_ms, anchors, })
+      self.media.push(media)
     }
     progress = None
     clusters = []

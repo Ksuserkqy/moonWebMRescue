@@ -190,7 +190,7 @@ def package(out):
     name = f"{prefix}-cli"
     cli = cli_archive(name)
     html = (ROOT / "_build/webmrescue.html").read_bytes()
-    assert all(f'"{key}":['.encode() in html for key in ("voyage", "av", "alpha"))
+    assert all(f'"{key}":['.encode() in html for key in ("voyage", "av", "late", "alpha"))
     with tempfile.TemporaryDirectory() as tmp:
         test_cli(cli, name, Path(tmp))
     files = {f"{name}.zip": cli, f"{prefix}-offline.html": html}

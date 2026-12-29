@@ -4,7 +4,7 @@
 
 ## 添加依赖
 
-在使用者的项目根目录执行 `moon add Ksuserkqy/webmrescue@0.6.0`，然后将所需包加入调用方的 `moon.pkg`。以下两个包可以分别使用。
+在使用者的项目根目录执行 `moon add Ksuserkqy/webmrescue@0.7.0`，然后将所需包加入调用方的 `moon.pkg`。以下两个包可以分别使用。
 
 | 导入路径 | 适用场景 |
 | --- | --- |
@@ -127,6 +127,10 @@ if plan.packets(0) is Some(packets) {
 ```
 
 `packet.stream` 区分 VP8 彩色帧、独立的 Alpha 帧和 Opus 包。Alpha 紧跟对应彩色帧，两者时间戳和关键帧标志一致，但解码器状态彼此独立。`media_offset` 从该段第一个 Cluster 标记开始计数，不含重建的文件头。每个包的 `source` 直接给出载荷在原始分片内的范围，可能跨越多个相邻分片。迭代器直接读取已验证的媒体范围，编辑报告数组不会改变返回内容。
+
+### 追溯双轨起点
+
+对双轨片段，`plan.report.segments[i].onset` 为 `Some(TrackStart)`。其中 `offset_ms` 等于首个 Opus 包时间减视频首帧时间，负数表示音频先到。`leading_frames` 只计算时间严格早于首包的视频帧，同毫秒的画面不计入。`first_packet` 是首个 Opus 压缩包的 `Source`，可跨分片，不含容器的块头。它与 `plan.packets(i)` 遍历到的第一个 Opus 包对应。单轨片段的 `onset` 为 `None`。参见[录制与字节对照](audio.md#首包晚到)。
 
 ## 复用 Opus 包检查器
 

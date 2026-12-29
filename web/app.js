@@ -83,6 +83,7 @@ function button(cls, title, action) {
   return b;
 }
 
+let envelopes = [];
 let worker, report, verification, selection = -1, omitted = [7], generation = 0, currentUrl;
 let sample = true, folder = false, duration = 0, origin = 0, task = 0;
 const pending = new Map();
@@ -138,6 +139,7 @@ function clearPlayer(message) {
   video.load();
   if (currentUrl) URL.revokeObjectURL(currentUrl);
   currentUrl = null;
+  $("audioDetail").hidden = true;
   for (const id of ["playback", "seek", "advance", "fullscreen", "overlay", "sound"]) $(id).disabled = true;
   $("empty").hidden = !message;
   $("empty").textContent = message || "";
@@ -253,7 +255,7 @@ function render() {
   const extra = segments.reduce((n, s) => n + s.clusters.reduce((sum, c) =>
     sum + (c.boundary === "prefix" ? c.frames : 0), 0), 0);
   $("benefit").textContent = report.keep_prefix ? (extra ? "多保留 " + extra + " 帧" : "无新增帧") : "";
-  const dual = Boolean(report.audio) || (sample && $("examples").value === "av");
+  const dual = Boolean(report.audio) || (sample && ["av", "late"].includes($("examples").value));
   $("prefix").disabled = dual;
   $("prefixPolicy").hidden = dual;
   $("audioPolicy").hidden = !dual;
@@ -328,6 +330,7 @@ async function select(i, play) {
     $("advance").disabled = !media(i + 1);
     $("sound").disabled = !s.audio;
     video.src = currentUrl;
+    renderSound();
     if (play) togglePlayback();
   } catch {
     if (version === generation) clearPlayer("无法生成该片段。请重新打开录屏。");
@@ -337,6 +340,7 @@ function updatePlayer() {
   const s = media(selection);
   if (!s || !currentUrl) return;
   const ms = Math.min(s.last_ms, Math.max(s.start_ms, Math.round(video.currentTime * 1000)));
+  if (s.audio) moveNeedle(s);
   $("clock").textContent = time(ms);
   $("seek").value = ms;
   $("seek").setAttribute("aria-valuetext", time(ms));
@@ -418,7 +422,7 @@ $("guide").onclick = () => {
     "本地补片需要传输前保存的可信 SHA-256 清单。打开分片文件夹后点「选择备份」，可一次选多个文件。只在内存中使用匹配内容。",
     "逐片对照从原始分片开始，两种策略各试一次。示例中点一行即可预览，本地目录只提供只读对照。",
     "勾选「多选」后可以同时移除多个分片，再点已缺编号可以还原该片。取消多选时只保留最后选中的缺片。",
-    ...(!singleExample ? ["标题旁可切换双轨或透明示例。"] : []),
+    ...(!singleExample ? ["标题旁可切换双轨、晚到或透明示例。双轨的「首包」和「预热结束」可定位画面。"] : []),
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「下载 ZIP」将每个独立片段和 JSON 报告保存在一个包里。先点「验证解码」可以把结果带进报告。ZIP 未加密，含实际录屏。",
     "「打开录屏」支持单个 WebM 文件或分片文件夹。有 capture.json 时按清单读取，否则需确认同一组 .bin 或 .part 分片的首尾编号。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
@@ -454,6 +458,8 @@ $("verify").onclick = async () => {
     const result = await request("verify");
     if (version !== generation || !result.decode) return;
     verification = result.decode;
+    envelopes = result.envelopes;
+    renderSound();
     const status = verification.status;
     const n = verification.segments.filter(s => s.status === "passed").length;
     $("validation").dataset.state = status;
@@ -575,8 +581,13 @@ $("report").onclick = () => {
       if (check.audio_clock) {
         const clock = check.audio_clock === "packet_pts" ? "原包时间" : "连续采样时钟";
         area.append(el("p", "", "解码音频使用" + clock + "，与原包时间最大相差 " +
-          check.max_audio_delta_us / 1000 + " ms。"));
+          check.max_audio_delta_us / 1000 + " ms。" + (check.max_sample_error_us ?
+            "采样时钟取整偏差最大 " + check.max_sample_error_us + " 微秒。" : "")));
       }
+    }
+    if (s.onset) {
+      area.append(el("p", "", onsetText(s.onset) + "。首个 Opus 包载荷 " +
+        spanText(s.onset.first_packet) + "，" + s.onset.first_packet.bytes + " 字节。"));
     }
     if (s.audio) {
       area.append(el("p", "", "Opus · " + s.audio.packets + " 包 · " + clockRange(s.audio) +
@@ -851,6 +862,11 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false,
   report = null;
   packing = false;
   verification = null;
+  envelopes = [];
+  // Reset both the previous drawing and any outstanding seek targets.
+  const canvas = $("wave");
+  canvas.getContext("2d")?.clearRect(0, 0, canvas.width, canvas.height);
+  $("firstSound").onclick = $("warmSound").onclick = null;
   $("verify").hidden = true;
   $("validation").removeAttribute("data-state");
   notify("");
@@ -884,7 +900,7 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false,
         $("slots").replaceChildren();
         $("slots").classList.toggle("many", chunks.length > 16);
         $("slots").style.setProperty("--columns", chunks.length);
-        $("slots").style.setProperty("--small", chunks.length === 20 ? 5 : chunks.length === 18 ? 6 : 8);
+        $("slots").style.setProperty("--small", chunks.length >= 19 ? 5 : chunks.length === 18 ? 6 : 8);
         chunks.forEach((_, i) => {
           const b = button("", "模拟缺少 " + i + " 号分片", () => toggleSlot(i));
           $("slots").append(b);
@@ -1035,7 +1051,7 @@ $("fileInput").onchange = () => {
   analyze([], file);
 };
 $("prefix").onchange = () => analyze(omitted, undefined, false, false, backupId);
-$("examples").onchange = $("sample").onclick = () => analyze([7], null);
+$("examples").onchange = $("sample").onclick = () => analyze($("examples").value === "late" ? [] : [7], null);
 $("reset").onclick = () => analyze([]);
 $("multi").onchange = () => {
   if (!$("multi").checked && omitted.length > 1) analyze(omitted.slice(-1));
@@ -1044,11 +1060,15 @@ $("multi").onchange = () => {
 matchMedia("(max-width: 530px)").onchange = () => {
   if (report) { timeline(); markSelected(); }
 };
-// A shared link may select voyage slots and the prefix policy only. Reject
+// Shared links can select built-in scenarios only. Reject
 // invalid, duplicate or out-of-range slots as a whole. Local data never goes
 // into the URL, and changing a fragment cannot open files or start downloads.
 function initialExample() {
   const hash = location.hash;
+  if (hash === "#late-audio" && $("examples").querySelector('option[value="late"]')) {
+    $("examples").value = "late";
+    return analyze([], null);
+  }
   const match = hash.length <= 80 && /^#missing=(\d{1,2}(?:,\d{1,2})*)(?:&prefix=(0|1))?$/.exec(hash);
   if (match) {
     const slots = match[1].split(",").map(Number);

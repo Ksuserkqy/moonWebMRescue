@@ -129,9 +129,11 @@ self.onmessage = async ({ data }) => {
     if (action === "verify") {
       verification?.abort();
       verification = new AbortController();
+      const envelopes = [];
       const decode = await checkDecoding(report, verification.signal,
-        progress => self.postMessage({id, progress}));
-      return self.postMessage({ id, decode });
+        progress => self.postMessage({id, progress}),
+        (index, peaks) => { envelopes[index] = peaks; });
+      return self.postMessage({ id, decode, envelopes });
     }
     if (action === "output" || action === "archive") {
       // Blob snapshots only the validated ranges. A backing buffer can

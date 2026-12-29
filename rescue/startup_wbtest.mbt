@@ -149,3 +149,30 @@ test "opaque markers and malformed Opus blocks cannot manufacture a late start" 
   let overflow = finite(b"\xe7\x84\x7f\xff\xff\xff" + key + sound(1))
   assert_true(recover([av_header() + overflow]).output(0) is None)
 }
+
+///|
+test "Opus onset counts earlier video only and preserves the encoded source" {
+  let paired = key + sound(0) + sound(60) + sound(120) + replace(delta, 4, 130)
+  let delayed = key +
+    replace(delta, 4, 90) +
+    sound(90) +
+    sound(150) +
+    sound(210) +
+    replace(delta, 4, 220)
+  for
+    (blocks, offset, count) in [
+      (av_blocks(), -10, 0),
+      (paired, 0, 0),
+      (delayed, 90, 1),
+    ] {
+    let raw = av_header() + av_cluster(0, blocks)
+    let first = recover([raw]).report.segments[0].onset.unwrap().first_packet
+    let cut = first.first_offset + 1
+    let chunks = [raw[:cut].to_owned(), raw[cut:].to_owned()]
+    let onset = recover(chunks).report.segments[0].onset.unwrap()
+    assert_eq(onset.offset_ms, offset)
+    assert_eq(onset.leading_frames, count)
+    assert_eq(onset.first_packet.last_chunk, 1)
+    assert_true(replay(chunks, onset.first_packet) == b"\xfb\x03\x11\x22\x33")
+  }
+}

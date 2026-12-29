@@ -1,20 +1,73 @@
-// WebCodecs runs in the capture worker. No frame pixels or audio samples
-// leave the decoder. This checks output, not identity with a missing original.
-async function checkDecoding(report, signal, progress) {
+// WebCodecs runs in the capture worker. No pixels or PCM leave the worker.
+// The optional display envelope is separate from the verification report.
+async function checkDecoding(report, signal, progress, onEnvelope) {
   const segments = [];
+  let remaining = 15000;
   for (const [i, segment] of report.segments.entries()) {
     if (signal.aborted) return null;
     progress({index:i, total:report.segments.length});
-    const result = await checkSegment(i, report, segment, signal);
+    const envelope = onEnvelope && audioEnvelope(segment, remaining);
+    if (envelope) remaining -= segment.audio.packets;
+    const result = await checkSegment(i, report, segment, signal, envelope);
     if (signal.aborted) return null;
     segments.push(result);
+    if (result.status === "passed" && envelope?.peaks) {
+      onEnvelope(i, envelope.peaks);
+    }
   }
   const status = segments.length && segments.every(s => s.status === "passed") ? "passed" :
     segments.some(s => s.status === "failed") ? "failed" : "incomplete";
   return {engine:"WebCodecs", status, segments};
 }
 
-async function checkSegment(index, report, segment, signal) {
+// One bucket per millisecond for short clips, at most 1024 over the whole
+// timeline. Use integer sample positions, including when the browser emits
+// audio on its own continuous clock instead of the original packet PTS.
+function audioEnvelope(segment, remaining) {
+  const audio = segment.audio;
+  if (!segment.frames || !audio?.packets || audio.packets > Math.min(5000, remaining)) return;
+  const origin = Math.min(segment.start_ms, audio.start_ms);
+  const duration = Math.max(segment.last_ms, audio.last_ms + 60) - origin;
+  if (!Number.isSafeInteger(duration) || duration <= 0 || duration > 300000) return;
+  const samples = duration * 48;
+  const peaks = new Uint8Array(Math.min(duration, 1024));
+  const pcm = new Float32Array(2880);
+  const options = {format:"f32-planar", planeIndex:0};
+  return {
+    peaks,
+    add(frame, pts) {
+      const offset = (pts / 1000 - origin) * 48;
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset + pcm.length > samples) {
+        this.peaks = null;
+        return;
+      }
+      for (let channel = 0; channel < frame.numberOfChannels; channel++) {
+        options.planeIndex = channel;
+        try {
+          frame.copyTo(pcm, options);
+        } catch {
+          // An unsupported plane conversion must not invalidate a decode.
+          this.peaks = null;
+          return;
+        }
+        let bin = Math.floor(offset * peaks.length / samples);
+        let i = 0;
+        while (i < pcm.length) {
+          const stop = Math.min(pcm.length, Math.ceil((bin + 1) * samples / peaks.length) - offset);
+          let max = 0;
+          while (i < stop) {
+            const amplitude = Math.abs(pcm[i++]);
+            if (amplitude > max) max = amplitude;
+          }
+          peaks[bin] = Math.max(peaks[bin], Math.round(Math.min(max, 1) * 255));
+          bin++;
+        }
+      }
+    },
+  };
+}
+
+async function checkSegment(index, report, segment, signal, envelope) {
   const video = report.video;
   const audio = report.audio;
   const expected = {
@@ -25,7 +78,7 @@ async function checkSegment(index, report, segment, signal) {
   const counts = {video:0, alpha:0, audio:0};
   const tracks = new Map();
   let outstanding = 0, failure, notify;
-  let packetClock = true, sampleClock = true, maxAudioDeltaUs = 0;
+  let packetClock = true, sampleClock = true, maxAudioDeltaUs = 0, sampleErrorUs = 0;
   function fail(reason) {
     failure ||= reason;
     notify?.();
@@ -58,12 +111,19 @@ async function checkSegment(index, report, segment, signal) {
         // clock. Require one consistent model over the entire segment.
         const clock = segment.audio.start_ms * 1000 + counts.audio * 60000;
         packetClock &&= frame.timestamp === pts;
-        sampleClock &&= frame.timestamp === clock;
+        // Chrome can truncate the continuous sample clock by 1 µs
+        // (e.g. 4,797,999 instead of 4,798,000). Compare to the absolute
+        // origin every time so this allowance can never accumulate.
+        sampleErrorUs = Math.max(sampleErrorUs, Math.abs(frame.timestamp - clock));
+        sampleClock &&= sampleErrorUs <= 1;
         maxAudioDeltaUs = Math.max(maxAudioDeltaUs, Math.abs(frame.timestamp - pts));
         if (!packetClock && !sampleClock) fail("timestamp");
         if (maxAudioDeltaUs > 20000) fail("clock_drift");
         if (frame.numberOfChannels !== audio.channels || frame.sampleRate !== audio.sample_rate ||
             frame.numberOfFrames !== 2880) fail("audio_shape");
+        if (!failure && envelope?.peaks && counts.audio < expected.audio && !signal.aborted) {
+          envelope.add(frame, pts);
+        }
       } else if (frame.timestamp !== pts) {
         fail("timestamp");
       } else if (frame.displayWidth !== video.width || frame.displayHeight !== video.height) {
@@ -123,6 +183,7 @@ async function checkSegment(index, report, segment, signal) {
     const timing = expected.audio ? {
       audio_clock: packetClock ? "packet_pts" : "sample_clock",
       max_audio_delta_us: maxAudioDeltaUs,
+      ...(!packetClock ? {max_sample_error_us: sampleErrorUs} : {}),
     } : {};
     return {status:"passed", ...counts, ...timing};
   } catch (error) {
