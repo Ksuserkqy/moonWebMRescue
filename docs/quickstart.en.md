@@ -8,6 +8,8 @@ When a browser recording is uploaded in numbered chunks, a missing upload can le
 
 Use recent Chrome. The demo starts with chunk 07 missing from a synthetic MediaRecorder capture. Click either segment to preview the exact exported bytes. The public site contains only the sailboat sample. Processing happens in a local worker.
 
+Click the orange striped gap or **断点对照** to compare the last picture at 3.281 s with the restart at 4.188 s. Step inside each segment using its arrows. Save a still with **保存 PNG**. The skipped interval starts at 3.352 s. The difference between two retained timestamps alone cannot tell us how much time was lost.
+
 Select **逐片对照** beside the timeline to rank all 16 single losses. Select **12** to jump to the first of 12 additional frames at 5.022 s. The default policy keeps 86 frames. Keeping complete blocks before the gap raises the count to 98. Click **验证解码** to decode each segment independently. The chart itself reports structural checks only.
 
 [Two gaps](https://ksuserkqy.github.io/moonWebMRescue/#missing=3,9) yield three segments with 12, 24 and 38 frames. Use 下载 ZIP to save each recovered segment alongside the JSON report. Run 验证解码 first to include the browser’s per-segment decode checks. The report button opens a timestamp lookup. At 2000 ms there is no retained frame. At 3000 ms the most recent retained frame has a presentation timestamp of 2933 ms. Its compressed payload occupies bytes [6, 11766) of chunk 06. [Remove the first chunk](https://ksuserkqy.github.io/moonWebMRescue/#missing=0) to see why the tool refuses to export without a trusted header.
@@ -18,7 +20,7 @@ Download the [latest release](https://github.com/Ksuserkqy/moonWebMRescue/releas
 
 ## Use the MoonBit libraries
 
-Run `moon add Ksuserkqy/webmrescue@0.4.0` in your application. The [two-frame example](../MOONCAKES.md) recovers two VP8 segments from chunks 12 and 10, preserving the missing slot at 11. It runs on JavaScript, Native, Wasm and Wasm GC. The [registry package](https://mooncakes.io/docs/Ksuserkqy/webmrescue) also includes a standalone Opus packet inspector.
+Run `moon add Ksuserkqy/webmrescue@0.5.0` in your application. The [two-frame example](../MOONCAKES.md) recovers two VP8 segments from chunks 12 and 10, preserving the missing slot at 11. It runs on JavaScript, Native, Wasm and Wasm GC. The [registry package](https://mooncakes.io/docs/Ksuserkqy/webmrescue) also includes a standalone Opus packet inspector.
 
 ## Build from source
 
@@ -28,6 +30,7 @@ Install [MoonBit](https://www.moonbitlang.com/download/) with `moonc` 1.0.0-rc3 
 moon test --deny-warn
 moon run .
 moon run . -- --trace-ms 3150 --json
+moon run . -- --around-ms 2200 --json
 moon run examples/trace --target wasm-gc
 node tools/build-demo.mjs
 ```

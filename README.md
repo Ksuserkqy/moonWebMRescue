@@ -8,7 +8,7 @@
 
 ## 先试一次缺片
 
-[打开帆船录屏](https://ksuserkqy.github.io/moonWebMRescue/)，直接播放缺少 07 号分片后的两段画面。点击编号切换缺片位置，再点「验证解码」。点「下载 ZIP」可一次保存全部视频段和验证报告。推荐用新版 Chrome，无需登录或上传文件。
+[打开帆船录屏](https://ksuserkqy.github.io/moonWebMRescue/)，直接播放缺少 07 号分片后的两段画面。点橙色斜纹，逐帧核对中断前后。退出后点击编号切换缺片位置，再点「验证解码」。点「下载 ZIP」可一次保存全部视频段和验证报告。推荐用新版 Chrome，无需登录或上传文件。
 
 [![缺少 07 号时，帆船录屏保留 48 和 50 帧，斜纹标出被跳过的区间](https://raw.githubusercontent.com/Ksuserkqy/moonWebMRescue/main/docs/preview.png)](https://ksuserkqy.github.io/moonWebMRescue/)
 
@@ -46,12 +46,12 @@
 已安装 `moonc` 1.0.0-rc3 或更高版本时，在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
 
 ```sh
-moon add Ksuserkqy/webmrescue@0.4.0
+moon add Ksuserkqy/webmrescue@0.5.0
 ```
 
 在调用方的 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/rescue"`。只检查 Opus 包时可单独导入 `"Ksuserkqy/webmrescue/opus"`。库没有第三方模块依赖，支持 JavaScript、Native、Wasm 和 Wasm GC。
 
-[可复制的最小程序](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/MOONCAKES.md)内含蓝色和橙色两帧 VP8。按 12、10 的顺序传入分片，确认原始范围为 10 到 12。程序应报告 11 号缺失，得到从 0 和 1000 毫秒开始的两段，1000 毫秒的画面来自 12 号。无需下载媒体或安装 FFmpeg。
+[可复制的最小程序](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/MOONCAKES.md)内含蓝色和橙色两帧 VP8。按 12、10 的顺序传入分片，确认原始范围为 10 到 12。程序应报告 11 号缺失，得到从 0 和 1000 毫秒开始的两段，1000 毫秒的画面来自 12 号。查询 500 毫秒可找到两侧画面，精确命中为空。无需下载媒体或安装 FFmpeg。
 
 ## 从源码运行
 

@@ -12,6 +12,14 @@ fn sample() -> @rescue.Recovery {
 ///|
 fn main {
   let plan = sample()
+  let gap = plan.frame_window(2200)
+  if gap.before is Some(left) && gap.after is Some(right) {
+    for frame in [left, right] {
+      let packets = plan.frame_packets(frame.pts_ms).unwrap()
+      let times = packets.map(p => p.pts_ms.to_string()).join(" -> ")
+      println("Decode to \{frame.pts_ms} ms using \{times}")
+    }
+  }
   for time in [0, 2200, 3000, 3150] {
     match plan.frame_at(time) {
       None => println("\{time} ms -> no retained frame")
