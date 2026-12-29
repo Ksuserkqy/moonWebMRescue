@@ -144,7 +144,9 @@ fn AVProgress::window(self : AVProgress) -> AudioWindow? {
 
 ///|
 /// Interleaving is non-decreasing globally, strictly increasing per track.
-/// Audio may precede the keyframe, but only within a small initial skew.
+/// A delayed first Opus packet is allowed only at the recording origin.
+/// Before it arrives, every adjacent picture must still be within 180 ms.
+/// The first Opus packet must be close to the most recent video as well.
 /// We keep raw blocks and do not resample, synthesize, or retime packets.
 fn parse_av_group(
   b : Bytes,
@@ -155,6 +157,7 @@ fn parse_av_group(
   audio : Audio,
   previous : Int32,
   progress : AVProgress?,
+  opening : Bool,
   boundary : String,
   budget : Budget,
 ) -> Result[Group, Rejection] {
@@ -196,6 +199,16 @@ fn parse_av_group(
       return reject("invalid_timestamp")
     }
     let pts = ms + offset
+    // Only the uninterrupted chain from a keyframe at zero may outlive
+    // the ordinary startup bound. Check BEFORE updating either clock.
+    if first_audio < 0 && first_video >= 0 && pts - first_video > 180 {
+      guard opening &&
+        first_video == 0 &&
+        pts <= 1000 &&
+        pts - last_video <= 180 else {
+        return reject("av_skew")
+      }
+    }
     if track == video.track {
       let key = (flags & 128) != 0
       guard (flags & 0x77) == 0 else { return reject("unsupported_flags") }
@@ -237,21 +250,18 @@ fn parse_av_group(
     } else {
       return reject("invalid_track")
     }
-    if first_video >= 0 &&
-      first_audio >= 0 &&
-      (first_video - first_audio).abs() > 180 {
-      return reject("av_skew")
+    // Audio-first startup and all interleaved blocks keep the original
+    // limit. A video-only opening remains provisional until window() passes.
+    if first_audio >= 0 {
+      let earliest = if last_video < 0 {
+        first_audio
+      } else {
+        last_video.min(last_audio)
+      }
+      guard first_video - first_audio <= 180 && pts - earliest <= 180 else {
+        return reject("av_skew")
+      }
     }
-    // The initial track lead and the distance from the last packet on the
-    // other track are both bounded. Never compare against a missing timestamp.
-    let earliest = if last_video < 0 {
-      first_audio
-    } else if last_audio < 0 {
-      first_video
-    } else {
-      last_video.min(last_audio)
-    }
-    guard pts - earliest <= 180 else { return reject("av_skew") }
     last_ms = pts
     p = block.end
   }

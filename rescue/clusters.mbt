@@ -258,6 +258,7 @@ fn candidate(
   video : Video,
   audio : Audio?,
   progress : AVProgress?,
+  opening : Bool,
   previous : Int32,
   can_continue : Bool,
   anchored : Bool,
@@ -314,6 +315,7 @@ fn candidate(
         track,
         previous,
         progress,
+        opening,
         boundary,
         budget,
       )

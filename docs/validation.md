@@ -201,6 +201,8 @@ python3 tools/av_check.py
 
 要验证另一份完整合成录制，可使用 `python3 tools/av_check.py _build/new-av`。详见[重新录制与验收](audio.md)。
 
+另用 [19 片录制](../examples/late-audio/)核对首个音频包晚到 658 ms 的情况。运行 `python3 tools/startup_check.py`，检查完整输入、跨片拆分、可信备份、损坏与独立重启共 8 个场景，详见[首包晚到](audio.md#首包晚到)。
+
 该模式仅支持[实测布局与同步约束](audio.md)。每段的首个视频帧必须是关键帧。连续簇可以只含音频，也可以从依赖先前画面的帧开始。断点后清空两路历史，重新找起点。双轨只保留完整簇，`--keep-prefix` 不放宽此限制。
 
 ## 单文件导出内存

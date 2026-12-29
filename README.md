@@ -128,6 +128,16 @@ moon run . -- --manifest private/capture.json --backup private/a.part --backup p
 
 使用自己的路径，也可以在仓库里运行[离线复现实验](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md#从备份找回缺片)。测试会临时移走帆船首片并改动 07 号中的一个比特，再用改名的备份找回这两片，核对 110 帧视频的完整输出。
 
+## 音频晚到，开头的画面还能保留吗？
+
+[这次 Chrome 录制](https://github.com/Ksuserkqy/moonWebMRescue/tree/main/examples/late-audio/)从 0 毫秒开始有画面，首个 Opus 包在 658 毫秒。v0.6.0 从 832 毫秒重新起播，只留下 58 帧。现在保留全部 70 帧和 70 个音频包，音频仍从 658 毫秒开始。只允许录制开头连续的画面等待首个音频包，最多 1 秒。经过缺片或损坏后仍执行 180 毫秒限制。[完整规则和对照方法](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/audio.md)
+
+```sh
+moon run . -- --manifest examples/late-audio/capture.json --trace-ms 0
+moon build --target js --release
+python3 tools/startup_check.py
+```
+
 ## 怎样判断恢复质量
 
 **结构可读、能解码、与原片一致是三个不同问题。** MoonBit 检查边界、轨道、相邻依赖与关键帧。页面可逐段调用 WebCodecs 解码。对照实验另用 FFmpeg、ffprobe 和 libopus，按原始时间与编码载荷核对结果。恢复入口只接收实际存在的分片和空槽。

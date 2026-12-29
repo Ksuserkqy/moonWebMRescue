@@ -396,19 +396,42 @@ fn Scan::scan(
     // and self.previous survive some rejections and cannot establish it.
     let can_continue = !clusters.is_empty() &&
       !clusters[clusters.length() - 1].alpha
-    let (next, result) = candidate(
-      b,
-      pos,
-      video,
-      audio,
-      progress,
-      self.previous,
-      can_continue,
-      anchored,
-      at_eof,
-      self.keep_prefix,
-      self.budget,
-    )
+    // Only the first run has a nonzero header offset. After a gap, a
+    // rejected Cluster or metadata we cannot infer a recorder startup.
+    let opening = offset > 0 &&
+      (pos == offset || (!clusters.is_empty() && begin == offset))
+    fn read_group(from_header : Bool) -> (Int32, Result[Group, Rejection]) {
+      candidate(
+        b,
+        pos,
+        video,
+        audio,
+        progress,
+        from_header,
+        self.previous,
+        can_continue,
+        anchored,
+        at_eof,
+        self.keep_prefix,
+        self.budget,
+      )
+    }
+    let attempt = read_group(opening)
+    // A provisional opening must not swallow a later independent keyframe.
+    // Retry once as a fresh segment within this iteration. Both attempts
+    // share a budget, and the outer scanner always advances.
+    let (next, result) = if opening &&
+      attempt.1 is Err(_) &&
+      self.budget.children >= 0 &&
+      progress is Some(av) &&
+      av.first_video == 0 &&
+      (av.first_audio < 0 || av.first_audio > 180) &&
+      av.window() is None {
+      finish(pos)
+      read_group(false)
+    } else {
+      attempt
+    }
     if self.budget.children < 0 {
       return Some("scan_limit")
     }
