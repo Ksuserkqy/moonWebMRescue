@@ -58,7 +58,7 @@
 已安装 `moonc` 1.0.0-rc3 或更高版本时，在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
 
 ```sh
-moon add Ksuserkqy/webmrescue@0.6.0
+moon add Ksuserkqy/webmrescue@0.7.0
 ```
 
 在调用方的 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/rescue"`。只检查 Opus 包时可单独导入 `"Ksuserkqy/webmrescue/opus"`。库没有第三方模块依赖，支持 JavaScript、Native、Wasm 和 Wasm GC。

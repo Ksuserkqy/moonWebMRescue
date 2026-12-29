@@ -2,6 +2,14 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
+## [v0.7.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.7.0) · 2026-12-29
+
+[查看音轨截图](docs/late-audio.png) · [与 v0.6.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.6.0...v0.7.0)
+
+- [#54](https://github.com/Ksuserkqy/moonWebMRescue/pull/54) 保留录制开始时连续且可验证的画面，允许首个音频包最晚到 1 秒。Chrome 晚到样例从 58 帧恢复到 70 帧。缺片和损坏后的重启条件保持不变。
+- MoonBit 和命令行报告新增 `Segment.onset`，可查首个 Opus 包的来源、两轨起点差和此前的帧数。完整离线版添加「晚到示例」，可跳到首包和预热结束处，验证后查看本地解码峰值。
+- [独立对照](docs/audio.md#首包晚到)核对 140 个原始包、70 帧画面和 201,600 个音频采样。补充跨分片首包与 Chrome 连续采样时钟的微秒取整测试。
+
 ## [v0.6.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.6.0) · 2026-12-29
 
 [试用备份补片](https://ksuserkqy.github.io/moonWebMRescue/) · [与 v0.5.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.5.0...v0.6.0)

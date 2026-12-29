@@ -24,7 +24,7 @@ Select **晚到示例** in the offline HTML and click **验证解码**. In this 
 
 ## Use the MoonBit libraries
 
-Run `moon add Ksuserkqy/webmrescue@0.6.0` in your application. The [two-frame example](../MOONCAKES.md) recovers two VP8 segments from chunks 12 and 10, preserving the missing slot at 11. It runs on JavaScript, Native, Wasm and Wasm GC. The [registry package](https://mooncakes.io/docs/Ksuserkqy/webmrescue) also includes a standalone Opus packet inspector.
+Run `moon add Ksuserkqy/webmrescue@0.7.0` in your application. The [two-frame example](../MOONCAKES.md) recovers two VP8 segments from chunks 12 and 10, preserving the missing slot at 11. It runs on JavaScript, Native, Wasm and Wasm GC. The [registry package](https://mooncakes.io/docs/Ksuserkqy/webmrescue) also includes a standalone Opus packet inspector.
 
 ## Build from source
 
