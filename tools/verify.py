@@ -186,6 +186,7 @@ def main():
     run("node", "--test", "tools/cli.test.mjs", "tools/decode.test.mjs", "tools/picture.test.mjs")
     run(sys.executable, "tools/opus_check.py")
     run("node", "tools/build-demo.mjs")
+    run("node", "tools/frame_check.mjs")
     with tempfile.TemporaryDirectory() as tmp:
         result = run("node", CLI, "--json", "--export", "--out-dir", tmp,
                      stdout=subprocess.PIPE)

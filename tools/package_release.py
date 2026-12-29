@@ -50,6 +50,11 @@ def test_cli(raw, folder, tmp):
         return subprocess.check_output(["node", "webmrescue.js", *args], cwd=cwd)
 
     test_voyage(run, tmp)
+    window = json.loads(run("--around-ms", "2200", "--json"))["frame_window"]
+    assert set(window) == {"before", "after"}
+    assert (window["before"]["pts_ms"], window["after"]["pts_ms"]) == (1800, 3000)
+    assert window["before"]["source"]["last_chunk"] == 1
+    assert window["after"]["source"]["first_chunk"] == 4
     profile = json.loads(run("--loss-profile", "--json"))["loss_profile"]
     assert profile["missing"] == [2]
     assert [(t["chunk"], t["whole"]["frames"]) for t in profile["trials"]] == [

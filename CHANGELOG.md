@@ -2,10 +2,13 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
-## 未发布
+## [v0.5.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.5.0) · 2026-12-29
 
-- 点时间线缺口查看两侧真实保留帧。各侧可独立逐帧检查和下载 PNG，网页支持 VP8 透明度，测试用 FFmpeg 对照画面。
-- 新增相邻画面查询 `frame_window`、按精确帧时间取解码包的 `frame_packets` 及命令行 `--around-ms`。缺口中没有精确命中，两侧仍能查看各自的时间与来源。
+[断点对照演示](https://ksuserkqy.github.io/moonWebMRescue/) · [与 v0.4.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.4.0...v0.5.0)
+
+- [#49](https://github.com/Ksuserkqy/moonWebMRescue/pull/49) 点时间线缺口查看两侧真实保留帧。各侧可独立逐帧检查和下载 PNG，网页支持 VP8 透明度，测试用 FFmpeg 对照画面。
+- [#48](https://github.com/Ksuserkqy/moonWebMRescue/pull/48) 新增相邻画面查询 `frame_window`、按精确帧时间取解码包的 `frame_packets` 及命令行 `--around-ms`。缺口中没有精确命中，两侧仍能查看各自的时间与来源。
+- [独立取帧复核](docs/validation.md#从关键帧到目标画面)用 20 次独立解码对照原始时间和画面摘要。四个目标均执行示例中的取包检查。
 
 ## [v0.4.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.4.0) · 2026-12-28
 

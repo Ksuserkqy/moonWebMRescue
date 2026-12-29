@@ -14,6 +14,17 @@ test "recover and trace every packet through the public API" {
       assert_eq(frame.pts_ms, time)
       assert_eq(frame.segment_index, i)
       assert_true(frame.source == packet.source)
+      assert_true(plan.frame_window(time).exact == Some(frame))
+      let seek = plan.frame_packets(time).unwrap().to_array()
+      assert_eq(seek.length(), n % 5 + 1)
+      for j, step in seek {
+        let original = packets[n - n % 5 + j]
+        assert_eq(step.key, j == 0)
+        assert_eq(step.pts_ms, original.pts_ms)
+        assert_true(
+          step.payload == original.payload && step.source == original.source,
+        )
+      }
       let s = packet.source
       let mut bytes = b""
       for j in s.first_chunk..<=s.last_chunk {
