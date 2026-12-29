@@ -2,6 +2,11 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
+## [v0.7.1](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.7.1) · 2026-12-29
+
+- [直接核对晚到的音频](https://ksuserkqy.github.io/moonWebMRescue/#late-audio)。公开演示默认仍是缺 07 号的帆船，标题旁可以切换到双轨样例。点击「保存离线版」可将这两份合成样例一起保存。
+- 浏览器测试逐一核对 35 个公开分片的内容和 SHA-256，断网后检查 658 毫秒定位、音频峰值、70 帧和 70 个音频包。恢复库与 v0.7.0 相同，更新安装说明和演示链接。
+
 ## [v0.7.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.7.0) · 2026-12-29
 
 [查看音轨截图](docs/late-audio.png) · [与 v0.6.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.6.0...v0.7.0)

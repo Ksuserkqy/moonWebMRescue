@@ -9,7 +9,7 @@
 使用同一份源码复测。先用 `git rev-parse HEAD` 记录提交，在 [Actions](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml) 中打开该提交对应的运行。复测正式版可在新目录执行以下命令。
 
 ```sh
-git clone --branch v0.7.0 --depth 1 https://github.com/Ksuserkqy/moonWebMRescue.git
+git clone --branch v0.7.1 --depth 1 https://github.com/Ksuserkqy/moonWebMRescue.git
 cd moonWebMRescue
 git rev-parse HEAD
 moon version --all
