@@ -8,6 +8,8 @@ When a browser recording is uploaded in numbered chunks, a missing upload can le
 
 Use recent Chrome. The demo starts with chunk 07 missing from a synthetic MediaRecorder capture. Click either segment to preview the exact exported bytes. The public site contains only the sailboat sample. Processing happens in a local worker.
 
+Choose **备份补片** to check a simulated cache against the original SHA-256 manifest. One copy of chunk 07 has a single bit flipped. Only the fourth candidate is used and 98 frames become 110. Jump to 3.352 s, then choose **撤回补片** to undo. With your own trusted checksummed manifest, choose **选择备份** or repeat `--backup FILE` after `--manifest capture.json`. No file is written back.
+
 Click the orange striped gap or **断点对照** to compare the last picture at 3.281 s with the restart at 4.188 s. Step inside each segment using its arrows. Save a still with **保存 PNG**. The skipped interval starts at 3.352 s. The difference between two retained timestamps alone cannot tell us how much time was lost.
 
 Select **逐片对照** beside the timeline to rank all 16 single losses. Select **12** to jump to the first of 12 additional frames at 5.022 s. The default policy keeps 86 frames. Keeping complete blocks before the gap raises the count to 98. Click **验证解码** to decode each segment independently. The chart itself reports structural checks only.

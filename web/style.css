@@ -269,7 +269,6 @@ dialog::backdrop { background: #0e20278f; }
   .titleRow { padding: 9px 0; }
 }
 
-#compare { margin-right: auto; }
 #compare[aria-expanded=true] { text-decoration: underline; text-underline-offset: 4px; }
 #impact { margin-top: 20px; border-top: 1px solid var(--line); padding: 17px 0 0; }
 #impact .heading { flex-wrap: wrap; row-gap: 0; }
@@ -356,3 +355,26 @@ button.gap:hover { background: var(--apricot); }
   .edgeFoot { margin-top: 0; }
   .edgeNote { margin-top: 8px; }
 }
+
+/* The missing-slot selection stays put so that undo restores the same case. */
+.analysis .legend { margin-left: auto; }
+#slots button.filled { background: var(--mint); color: var(--pine); border-color: var(--pine); }
+#repairNote {
+  margin-top: 14px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 16px;
+  background: var(--mint);
+  color: #294f48;
+  border-radius: 7px;
+  font-size: .9rem;
+}
+#repairNote strong { color: var(--pine); font-size: 1rem; }
+@media (max-width: 600px) {
+  #restore .icon { display: none; }
+}
+#repairNote .link { margin-left: auto; text-decoration: underline; text-underline-offset: 3px; }
+#repairNote.unmatched { background: var(--apricot); color: var(--rust); }
+#repairNote.unmatched strong { color: inherit; }

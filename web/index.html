@@ -40,6 +40,7 @@
       <span class="privacy"><svg class="icon"><use href="#ico-lock"/></svg>仅在本机处理</span>
       <button id="guide" class="plain" title="使用说明" aria-label="使用说明"><svg class="icon"><use href="#ico-info"/></svg></button>
       <button class="primary" id="import"><svg class="icon"><use href="#ico-open"/></svg>打开录屏</button>
+      <input type="file" id="backupInput" multiple hidden>
       <input type="file" id="folderInput" webkitdirectory multiple hidden>
       <input type="file" id="fileInput" accept=".webm,video/webm" hidden>
     </div>
@@ -102,10 +103,14 @@
           <button class="link" id="compare" aria-controls="impact" aria-expanded="false" disabled>
             <svg class="icon"><use href="#ico-compare"/></svg>逐片对照
           </button>
+          <button class="link" id="restore" hidden aria-controls="repairNote">
+            <svg class="icon"><use href="#ico-open"/></svg><span id="restoreLabel">备份补片</span>
+          </button>
           <div class="legend"><i></i>保留<i></i>跳过</div>
         </div>
         <div id="scale"></div>
         <div id="timeline" aria-label="点击保留区间预览片段，点击缺口对照画面"></div>
+        <div id="repairNote" role="status" hidden></div>
         <div id="simulation">
           <div class="heading">
             <h2>模拟缺片</h2>
@@ -163,6 +168,7 @@
   <noscript>请启用 JavaScript 以在本机分析 WebM 录屏。</noscript>
   <template id="licenseText"><!--LICENSE--></template>
   <script id="engine" type="application/octet-stream"><!--WORKER--></script>
+  <script id="catalogs" type="application/json"><!--CATALOGS--></script>
   <script id="demo" type="application/json"><!--CHUNKS--></script>
   <script><!--APP--></script>
 </body>

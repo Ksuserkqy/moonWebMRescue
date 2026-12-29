@@ -778,3 +778,63 @@ test("gap pictures follow the original VP8 clock and export verified PNGs includ
   }
   assert.deepEqual(faults, []);
 });
+
+test("local backup matching agrees with the CLI and never changes the primary recording", async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "webmrescue-copies-"));
+  t.after(() => fs.rmSync(tmp, { recursive:true, force:true }));
+  const capture = path.join(tmp, "input");
+  fs.cpSync(input, capture, {recursive:true});
+  const args = ["--manifest", "capture.json"];
+  function run(...extra) {
+    const result = spawnSync(process.execPath, [cli, ...args, ...extra], {cwd:capture, encoding:"utf8"});
+    assert.equal(result.status, 0, result.stdout);
+    return JSON.parse(result.stdout);
+  }
+  const manifest = run("--print-checksummed-manifest");
+  fs.writeFileSync(path.join(capture, "capture.json"), JSON.stringify(manifest));
+  const copies = [7, 0, 7].map((slot, i) => {
+    const dest = path.join(tmp, "unrelated-name-" + i);
+    fs.copyFileSync(path.join(capture, "chunks", "00" + slot + ".bin"), dest);
+    return dest;
+  });
+  fs.unlinkSync(path.join(capture, "chunks/000.bin"));
+  const corrupted = path.join(capture, "chunks/007.bin");
+  const changed = fs.readFileSync(corrupted);
+  changed[changed.length >> 1] ^= 1;
+  fs.writeFileSync(corrupted, changed);
+  const flags = copies.flatMap(name => ["--backup", name]);
+  const browser = await chromium.launch({channel:process.env.CHROME_CHANNEL || "chrome"});
+  t.after(() => browser.close());
+  const {page, faults} = await open(browser, 960, 740);
+  await page.setInputFiles("#folderInput", capture);
+  await page.waitForSelector("#restoreLabel:text('选择备份')");
+  assert.equal((await readSummary(page)).error, "missing_header");
+  await page.setInputFiles("#backupInput", [corrupted]);
+  await page.waitForSelector("#repairNote.unmatched");
+  assert.equal(await page.locator(".segment").count(), 0);
+  assert.deepEqual((await readSummary(page)).backup.unresolved, [0, 7]);
+  await page.click("#restore");
+  await page.waitForSelector("#restoreLabel:text('选择备份')");
+  await page.setInputFiles("#backupInput", copies);
+  await page.waitForSelector("#repairNote:has-text('0 → 110 帧')");
+  const cliResult = run(...flags, "--json");
+  assert.deepEqual(await readSummary(page), cliResult);
+  assert.ok(!JSON.stringify(cliResult).includes("unrelated-name-"));
+  assert.ok(!JSON.stringify(cliResult).includes(manifest.sha256[7]));
+  const out = path.join(tmp, "cli");
+  run(...flags, "--export", "--out-dir", out, "--json");
+  const video = await download(page, page.locator(".segment .plain").first());
+  assert.ok(video.equals(fs.readFileSync(path.join(out, "recovered-1.webm"))));
+  await page.check("#prefix");
+  assert.deepEqual(await readSummary(page), run(...flags, "--keep-prefix", "--json"));
+  await page.click("#restore");
+  await page.waitForSelector("#restoreLabel:text('选择备份')");
+  assert.equal((await readReport(page)).error, "missing_header");
+  assert.ok(!fs.existsSync(path.join(capture, "chunks/000.bin")));
+  assert.deepEqual(fs.readFileSync(corrupted), changed);
+  await page.setInputFiles("#folderInput", input);
+  await page.waitForSelector("#summary:text('110 帧')");
+  assert.ok(await page.locator("#restore").isHidden());
+  assert.equal((await readSummary(page)).backup, undefined);
+  assert.deepEqual(faults, []);
+});

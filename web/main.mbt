@@ -5,6 +5,14 @@ extern "js" fn register(
   manifest : (String) -> String,
   numbered : (FixedArray[String], Int32, Int32) -> String,
   inspect : (FixedArray[Bytes], Bool, FixedArray[String]) -> String,
+  repair : (
+    FixedArray[Bytes],
+    Bool,
+    FixedArray[String],
+    FixedArray[Bytes],
+    FixedArray[String],
+    String,
+  ) -> String,
   profile : (FixedArray[Bytes], FixedArray[String]) -> String,
   output : (Int32, (Bytes, Int32, Int32) -> Unit) -> Bool,
   archive : (Bytes, (Bytes, Int32, Int32) -> Unit) -> Bool,
@@ -14,7 +22,7 @@ extern "js" fn register(
   begin : (Int32) -> Bool,
   next : ((String, Int32, Bool, Bytes, Int32, Int32) -> Unit) -> Bool,
 ) -> Unit =
-  #| (manifest, numbered, inspect, profile, output, archive, trace, neighbors, picture, begin, next) => { globalThis.webmRescue = { manifest, numbered, inspect, profile, output, archive, trace, neighbors, picture, begin, next }; }
+  #| (manifest, numbered, inspect, repair, profile, output, archive, trace, neighbors, picture, begin, next) => { globalThis.webmRescue = { manifest, numbered, inspect, repair, profile, output, archive, trace, neighbors, picture, begin, next }; }
 
 ///|
 fn failure(code : String) -> String {
@@ -82,6 +90,37 @@ fn main {
       current = Some(plan)
       let result : Json = { "report": @json.to_json(plan.report) }
       result.stringify()
+    },
+    // A demo supplies a separate build-time catalog. It must never become
+    // the active manifest for normal simulations or local directories.
+    fn(raw, keep_prefix, digests, copies, candidates, catalog) {
+      let m = match manifest {
+        Some(m) => m
+        None =>
+          match @rescue.parse_manifest(catalog) {
+            Ok(m) => m
+            Err(reason) => return failure(reason)
+          }
+      }
+      match
+        m.recover_with_backups(
+          Array::from_fixed_array(raw),
+          Array::from_fixed_array(digests),
+          Array::from_fixed_array(copies),
+          Array::from_fixed_array(candidates),
+          keep_prefix~,
+        ) {
+        Err(reason) => failure(reason)
+        Ok((plan, backup)) => {
+          current = Some(plan)
+          cursor = None
+          let result : Json = {
+            "report": @json.to_json(plan.report),
+            "backup": @json.to_json(backup),
+          }
+          result.stringify()
+        }
+      }
     },
     // Read the original worker slots without changing the preview plan or
     // the decoder's packet cursor, even when a simulation is active.
