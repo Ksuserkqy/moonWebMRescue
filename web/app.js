@@ -21,6 +21,8 @@ const issues = {
   scan_limit: "解析次数达到上限，已停止扫描。",
   report_limit: "扫描范围或异常位置过多，已停止分析。",
   output_limit: "输出段数或重复头部的总大小超过限制。",
+  sha256_required: "请先打开附有可信 SHA-256 清单的分片目录。",
+  backup_limit: "备份文件和原分片槽位合计最多 65,536 个。",
   invalid_sha256: "清单的 sha256 必须为每个原始分片提供一个 64 位十六进制摘要。",
   sha256_unavailable: "当前环境无法核对 SHA-256，请改用本机 Chrome 或命令行。",
   header_mismatch: "首片与清单摘要不符，无法信任录制头。",
@@ -35,7 +37,7 @@ const issues = {
   ambiguous_directory: "目录里有重复路径，请核对分片名称。",
   invalid_path: "清单的 directory 或 pattern 无效，只能使用当前目录或直接子目录。",
   invalid_range: "分片编号范围无效，最多支持 65,536 个分片。",
-  input_too_large: "清单所列分片的总大小超过 256 MiB。",
+  input_too_large: "原件与备份合计、补片后的输入均不能超过 256 MiB。",
   missing_header: "录制头随首片丢失，无法验证轨道。请恢复首片或选择其他编号。",
   invalid_ebml: "缺少有效 WebM 录制头。请选择从录制开头保存的文件。",
   unsupported_tracks: "需要单路 VP8 视频，可选受支持的 Chrome Opus 音轨。",
@@ -412,6 +414,8 @@ $("guide").onclick = () => {
   for (const text of [
     "默认展示第 7 号分片丢失后的帆船录屏。选择其他编号可切换缺片位置，点击已选编号或「恢复全部」查看完整录制。",
     "点斜纹缺口或「断点对照」逐帧核对两侧的画面。每一侧都只在本段移动。PNG 保存当前解码画面，不含音频。",
+    "点「备份补片」核对示例缓存。它含 03、00、07 号和一份损坏的 07 号副本。选择缺片或撤回可回到原样。",
+    "本地补片需要传输前保存的可信 SHA-256 清单。打开分片文件夹后点「选择备份」，可一次选多个文件。只在内存中使用匹配内容。",
     "逐片对照从原始分片开始，两种策略各试一次。示例中点一行即可预览，本地目录只提供只读对照。",
     "勾选「多选」后可以同时移除多个分片，再点已缺编号可以还原该片。取消多选时只保留最后选中的缺片。",
     ...(!singleExample ? ["标题旁可切换双轨或透明示例。"] : []),
@@ -542,6 +546,15 @@ $("report").onclick = () => {
     area.append(el("p", "", "按清单核对 SHA-256，共 " + checked + " 个分片，" +
       (mismatched.length ? "已隔离摘要不符的分片 " + mismatched.join("、") : "全部匹配") + "。"));
   }
+  if (backup) {
+    area.append(el("strong", "", "备份补片 · " + backup.candidates + " 个文件中采用 " + backup.used + " 个"));
+    for (const fill of backup.fills) {
+      const why = fill.replaced ? "原件摘要不符" : "原件缺失";
+      area.append(el("p", "", two(fill.chunk) + " 号来自第 " + (1 + fill.candidate_index) +
+        " 个备份，" + why + "。"));
+    }
+    if (backup.unresolved.length) area.append(el("p", "", "仍未找回 " + backup.unresolved.join("、") + " 号。"));
+  }
   if (report.error) area.append(el("p", "", "诊断代码 " + report.error));
   if (report.missing.length) area.append(el("p", "", "缺少分片 " + report.missing.join("、")));
   for (const g of report.gaps) {
@@ -588,7 +601,7 @@ $("report").onclick = () => {
 };
 function reportJSON(exported) {
   const data = { schema_version: 1, validation: report.integrity ? "structure_and_checksums" : "structure_only",
-    error: report.error || null, report, exported, trace: displayedTrace, decode: verification || undefined };
+    error: report.error || null, report, backup, exported, trace: displayedTrace, decode: verification || undefined };
   return JSON.stringify(data, null, 2);
 }
 $("save").onclick = () => {
@@ -714,6 +727,76 @@ $("compare").onclick = async () => {
   $("impact").scrollIntoView({block:"nearest"});
 };
 
+let backup, backupId;
+function showBackup(result) {
+  const target = $("restore");
+  const active = Boolean(backup);
+  const eligible = sample ? omitted.length > 0 : folder && report.integrity &&
+    (report.missing.length || report.integrity.mismatched.length);
+  target.hidden = !active && !eligible;
+  target.disabled = false;
+  $("restoreLabel").textContent = active ? (backup.used ? "撤回补片" : "结束核对") : sample ? "备份补片" : "选择备份";
+  target.firstElementChild.replaceWith(icon(active ? "back" : "open"));
+  target.title = active ? "恢复补片前的输入" : sample ?
+    "按录制时的 SHA-256 清单核对示例备份中的 03、00、07 号和一份损坏副本" :
+    "选择一个或多个备份文件，在本机按清单核对 SHA-256";
+  if (result.backupError) notify(issues[result.backupError] || "无法核对备份。已保留原始输入。");
+  if (!active) return;
+  const {fills, used, candidates, unresolved} = backup;
+  const after = report.segments.reduce((n, s) => n + s.frames, 0);
+  const found = fills.length > 5 ? "补回 " + fills.length + " 片" : fills.length ?
+    "补回 " + fills.map(f => two(f.chunk)).join("、") + " 号" : "未找到匹配备份";
+  const note = $("repairNote");
+  note.hidden = false;
+  note.classList.toggle("unmatched", !used);
+  const summary = el("strong", "", found + " · " + result.before + " → " + after + " 帧");
+  const source = sample ? "示例备份含 03、00、07 号和一份损坏副本。" : "";
+  const tail = unresolved.length ? "，仍有 " + unresolved.length + " 片未找回" : "";
+  note.replaceChildren(summary, el("span", "", source + "按 SHA-256 核对 " +
+    candidates + " 个文件，采用 " + used + " 个" + tail + "。"));
+  if (result.recoveredFrame) {
+    const frame = result.recoveredFrame;
+    const jump = button("link", "定位补回画面", async () => {
+      const version = generation;
+      await select(frame.segment_index, false);
+      if (version === generation && selection === frame.segment_index && currentUrl) {
+        video.pause();
+        video.currentTime = frame.pts_ms / 1000;
+        $("viewer").scrollIntoView({block:"nearest"});
+      }
+    });
+    jump.textContent = "查看 " + time(frame.pts_ms) + " 画面";
+    note.append(jump);
+  }
+  if (sample) markSlots();
+}
+async function tryBackups(files) {
+  const version = generation;
+  $("restore").disabled = true;
+  $("restoreLabel").textContent = "核对中…";
+  try {
+    const catalog = sample ? JSON.stringify(JSON.parse($("catalogs").textContent)[$("examples").value]) : "";
+    const result = await request("stageBackups", {files, catalog, missing:omitted});
+    if (version !== generation) return;
+    if (result.ready) return analyze(omitted, undefined, false, false, result.ready);
+    notify(issues[result.error] || "核对中断，请重新选择备份。");
+  } catch {
+    if (version === generation) notify("备份读取失败，原恢复结果已保留。请重新选择文件。");
+  } finally {
+    if (version === generation) showBackup({});
+  }
+}
+$("restore").onclick = () => {
+  if (backup) return analyze(omitted);
+  if (sample) return tryBackups([]);
+  $("backupInput").click();
+};
+$("backupInput").onchange = () => {
+  const files = Array.from($("backupInput").files);
+  $("backupInput").value = "";
+  if (files.length && !sample && folder && report?.integrity) tryBackups(files);
+};
+
 function toggleSlot(index) {
   const next = omitted.includes(index) ? omitted.filter(i => i !== index) :
     $("multi").checked ? [...omitted, index] : [index];
@@ -722,14 +805,23 @@ function toggleSlot(index) {
 function markSlots() {
   $("slotHint").textContent = $("multi").checked ?
     "已缺 " + omitted.length + " 片，再次选择可逐片还原。" : "选择一个编号，查看该分片丢失后的结果。";
+  if (backup) $("slotHint").textContent = "切换缺片编号会退出本次备份核对。";
   [...$("slots").children].forEach((node, i) => {
     node.setAttribute("aria-pressed", String(omitted.includes(i)));
     node.replaceChildren(two(i));
-    if (omitted.includes(i)) node.prepend(icon("close"));
+    const filled = backup?.fills.some(f => f.chunk === i);
+    node.classList.toggle("filled", Boolean(filled));
+    node.setAttribute("aria-label", filled ? two(i) + " 号已从备份补回，点击还原" : "模拟缺少 " + i + " 号分片");
+    if (omitted.includes(i)) node.prepend(icon(filled ? "check" : "close"));
   });
   $("reset").disabled = omitted.length === 0;
 }
-async function analyze(missing, file, initialPrefix = false, seekPrefix = false) {
+async function analyze(missing, file, initialPrefix = false, seekPrefix = false, useBackup) {
+  backup = backupId = undefined;
+  $("repairNote").replaceChildren();
+  $("repairNote").hidden = true;
+  $("restore").disabled = true;
+  if (file !== undefined) $("restore").hidden = true;
   if ($("edges").open) $("edges").close();
   const version = ++generation;
   const load = file !== undefined || !worker;
@@ -807,7 +899,7 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false)
     // confirms which slots existed in the original recording.
     const result = survey ? await request("survey", {
       names: file.entries.map(([name]) => name).filter(name => !name.includes("/"))
-    }) : await request(action, {chunks, entries:file?.entries, bounds:file?.bounds, missing});
+    }) : await request(action, {chunks, entries:file?.entries, bounds:file?.bounds, missing, backupId:useBackup});
     if (version !== generation) return;
     if (result.error) {
       clearPlayer("未读入录屏");
@@ -821,6 +913,9 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false)
       return confirmSeries(file, result.series, version);
     }
     report = result.report;
+    backup = result.backup;
+    if (backup) backupId = useBackup;
+    showBackup(result);
     $("compare").disabled = false;
     render();
     if (!report.segments.length) return clearPlayer("无可预览片段");
@@ -939,7 +1034,7 @@ $("fileInput").onchange = () => {
   if (file.size > 268435456 || !file.size) return notify("请选择不超过 256 MiB 的非空 WebM 文件。");
   analyze([], file);
 };
-$("prefix").onchange = () => analyze(omitted);
+$("prefix").onchange = () => analyze(omitted, undefined, false, false, backupId);
 $("examples").onchange = $("sample").onclick = () => analyze([7], null);
 $("reset").onclick = () => analyze([]);
 $("multi").onchange = () => {

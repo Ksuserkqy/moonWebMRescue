@@ -21,13 +21,17 @@ const samples = [
   ["alpha", "透明画布", "透明示例"],
 ];
 const options = [];
-const chunks = {};
+const chunks = {}, catalogs = {};
 for (const [name, title, label] of samples) {
   if (pages && name !== "voyage") continue;
   const folder = "fixtures/chrome/" + name + "/";
   const sample = JSON.parse(text(folder + "capture.json"));
   chunks[name] = Array.from({ length: sample.expected_count }, (_, i) =>
     encoded(folder + "chunks/" + String(i).padStart(3, "0") + ".bin"));
+  // Save expected digests before any loss or corruption is simulated.
+  catalogs[name] = {mime:sample.mime, sequence_base:0, directory:"chunks", pattern:"NNN.bin",
+    expected_count:chunks[name].length,
+    sha256:chunks[name].map(data => createHash("sha256").update(data, "base64").digest("hex"))};
   options.push('<option value="' + name + '" data-title="' + title + '">' + label + '</option>');
 }
 const app = [text("web/app.js"), text("web/edges.js")].join("\n").replace(/\r\n?/g, "\n");
@@ -39,6 +43,7 @@ const content = {
   LICENSE: escape(licenses.join("\n\n")),
   WORKER: Buffer.from(worker).toString("base64"),
   CHUNKS: JSON.stringify(chunks),
+  CATALOGS: JSON.stringify(catalogs),
 };
 const html = text("web/index.html").replace(/<!--([A-Z]+)-->/g, (_, key) => {
   if (!Object.hasOwn(content, key)) throw new Error("Unknown placeholder " + key);

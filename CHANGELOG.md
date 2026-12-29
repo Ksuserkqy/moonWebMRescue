@@ -2,6 +2,15 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
+## [v0.6.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.6.0) · 2026-12-29
+
+[试用备份补片](https://ksuserkqy.github.io/moonWebMRescue/) · [与 v0.5.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.5.0...v0.6.0)
+
+- 网页能从改名备份找回丢失或摘要不符的整片。补片后可定位原缺口中的画面、核对来源、撤回或导出。默认示例从 98 帧恢复至 110 帧。[操作与截图](docs/demo.md)
+- [#52](https://github.com/Ksuserkqy/moonWebMRescue/pull/52) 新增 MoonBit 的 `Manifest::match_backups`、`recover_with_backups` 和 CLI 的 `--backup`。只选取与事先保管的可信清单一致的备份。报告保留备份序号与未找回的编号。
+- [#51](https://github.com/Ksuserkqy/moonWebMRescue/pull/51) 修正尾部索引截断时丢失完整流式视频簇、把元数据中的伪标记误认成正片的问题。
+- [打包验证](docs/validation.md#核对发布附件)加入独立逐帧对照。用解压后的命令行版从 4 份候选中选出正确的一份，核对 110 帧的时间戳、压缩数据和解码图像。
+
 ## [v0.5.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.5.0) · 2026-12-29
 
 [断点对照演示](https://ksuserkqy.github.io/moonWebMRescue/) · [与 v0.4.0 的差异](https://github.com/Ksuserkqy/moonWebMRescue/compare/v0.4.0...v0.5.0)

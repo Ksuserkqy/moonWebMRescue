@@ -6,6 +6,12 @@
 
 浏览器录屏上传到一半丢了几片，哪些画面还能独立播放？WebMRescue 用 **MoonBit** 从仍然存在的 WebM 字节中提取可独立起播的片段，保留原始时间戳。你可以追查任意保留帧来自哪个分片、哪段字节。缺失的内容不会被猜补。
 
+## 用备份找回 12 帧
+
+在[帆船演示](https://ksuserkqy.github.io/moonWebMRescue/)中点时间线旁的**备份补片**。模拟缓存里有四个文件，其中两份都像是 07 号，但第一份有一个比特损坏。浏览器在本机核对录制时保存的 SHA-256，MoonBit 选中第四份，原来的两段 98 帧连成一段 110 帧。点击「查看 00:03.352 画面」进入原先的缺口，再点「验证解码」。随时可撤回。
+
+[补片截图](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/backup.png) · [再试同时缺 03、09 号](https://ksuserkqy.github.io/moonWebMRescue/#missing=3,9) · [逐帧对照方法](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#核对发布附件)
+
 ## 先试一次缺片
 
 [打开帆船录屏](https://ksuserkqy.github.io/moonWebMRescue/)，直接播放缺少 07 号分片后的两段画面。点橙色斜纹，逐帧核对中断前后。退出后点击编号切换缺片位置，再点「验证解码」。点「下载 ZIP」可一次保存全部视频段和验证报告。推荐用新版 Chrome，无需登录或上传文件。
@@ -46,7 +52,7 @@
 已安装 `moonc` 1.0.0-rc3 或更高版本时，在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
 
 ```sh
-moon add Ksuserkqy/webmrescue@0.5.0
+moon add Ksuserkqy/webmrescue@0.6.0
 ```
 
 在调用方的 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/rescue"`。只检查 Opus 包时可单独导入 `"Ksuserkqy/webmrescue/opus"`。库没有第三方模块依赖，支持 JavaScript、Native、Wasm 和 Wasm GC。
@@ -114,7 +120,7 @@ moon run . -- --manifest private/capture.json --export --zip --out-dir private/b
 
 ### 从改名备份找回缺片
 
-如果传输前已经保留可信的 SHA-256 分片清单，可指定一批备份文件，按内容找回缺失或损坏的整片。文件名和顺序都可以改变。没有匹配的编号继续隔离。操作只在内存里进行，原件保持不变。
+在网页打开含可信 SHA-256 清单的分片文件夹，点「选择备份」一次选取多个文件。也可以通过 CLI 指定一批备份文件，按内容找回缺失或损坏的整片。文件名和顺序都可以改变。没有匹配的编号继续隔离。操作只在内存里进行，原件保持不变。
 
 ```sh
 moon run . -- --manifest private/capture.json --backup private/a.part --backup private/b.bin --json
@@ -129,6 +135,7 @@ moon run . -- --manifest private/capture.json --backup private/a.part --backup p
 | 实验 | 验收证据 |
 | --- | --- |
 | [原始五秒样例](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md) | 20 个保留帧的时间与压缩数据一致，缺口内 5 个查询均无命中 |
+| [备份补片](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md#从备份找回缺片) | 216 种分片状态组合。发布时另用帆船样例对照补回 07 号后的全部 110 帧，核对原始时间、编码数据与解码图像 |
 | [导出占用](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#单文件导出内存) | 本机 1,200 帧单文件实验中，Node 峰值内存中位数从 199.5 MiB 降到 102.0 MiB，导出报告和视频一致 |
 | [分片目录的内存](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#分片目录的内存) | 本机 64 片齐全时，合并优化使 Node 峰值内存中位数下降 23.2%。缺 25、41 号时下降 10.7%，3 段共 1,022 个包与原片匹配 |
 | [跨簇预测帧](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#跨簇预测帧) | 6 秒录屏含 12 个簇、3 个关键帧，完整保留 60 帧。逐簇移除后只从独立关键帧恢复，13 组共核对 630 帧及解码图像 |
