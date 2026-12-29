@@ -39,6 +39,10 @@ node webmrescue.js --manifest session/checked.json --backup cache/a.part --backu
 
 JSON 的 `backup.fills` 列出补回的原编号 `chunk`、从 0 开始的备份参数序号 `candidate_index` 及原件是否存在但摘要不符 `replaced`。`unresolved` 是仍未找回的编号，`report` 描述补片后的实际恢复结果。报告不含文件名或摘要。清单槽位和备份文件合计最多 65,536 个，原分片与全部备份合计最多 256 MiB，补片后的分片总量也须符合 256 MiB 上限。
 
+## 核对音轨从哪里开始
+
+对于支持的 VP8 + Opus 录制，执行 `node webmrescue.js --manifest capture.json --json`。在每个 `report.segments[]` 中，`onset.offset_ms` 是首个 Opus 包相对视频首帧的毫秒差，正值表示音频晚到。`onset.leading_frames` 统计音频包之前的画面数。`onset.first_packet` 给出首包载荷的分片编号与字节区间，左闭右开。`audio.warmup_until_ms` 指向第三包。命令行只检查结构。
+
 ## 分析自己的录屏
 
 ```sh

@@ -110,6 +110,12 @@ fn explain(report : @rescue.Report) -> Unit {
         "  音频 \{audio.packets} 包，从 \{audio.start_ms} ms 到 \{audio.last_ms} ms，预热至 \{audio.warmup_until_ms} ms",
       )
     }
+    if segment.onset is Some(onset) {
+      println(
+        "  音频起点减视频起点 \{onset.offset_ms} ms，首包之前有 \{onset.leading_frames} 帧画面",
+      )
+      show_source("首个 Opus 包", onset.first_packet)
+    }
     let s = segment.source
     println(
       "片段 \{i+1} 保留 \{segment.frames} 帧，来源 \{byte_range(s)}",

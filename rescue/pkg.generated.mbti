@@ -190,6 +190,7 @@ pub struct Report {
 #derive(Eq, @json.ToJson)
 pub struct Segment {
   audio : AudioWindow?
+  onset : TrackStart?
   source : Source
   start_ms : Int32
   last_ms : Int32
@@ -211,6 +212,13 @@ pub(all) enum Stream {
   VP8
   Alpha
   Opus
+}
+
+#derive(Eq, @json.ToJson)
+pub struct TrackStart {
+  offset_ms : Int32
+  leading_frames : Int32
+  first_packet : Source
 }
 
 #derive(Eq, @json.ToJson)

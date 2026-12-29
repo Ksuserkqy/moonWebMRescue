@@ -186,6 +186,12 @@ def main():
                 assert segment["start_ms"] == video[0].pts and segment["last_ms"] == video[-1].pts
                 assert segment["audio"] == dict(packets=len(audio), start_ms=audio[0].pts,
                     last_ms=audio[-1].pts, warmup_until_ms=audio[2].pts)
+                onset = segment["onset"]
+                assert onset["offset_ms"] == audio[0].pts - video[0].pts
+                assert onset["leading_frames"] == sum(p.pts < audio[0].pts for p in video)
+                a, b = offset(onset["first_packet"], offsets)
+                assert start <= a < b <= end
+                assert "SHA256:" + hashlib.sha256(raw[a:b]).hexdigest() == audio[0].digest
                 assert audio[2].pts - audio[0].pts >= 80
                 # Decode every segment in a fresh process. The first two Opus
                 # packets carry decoder warm-up, not independently verified PCM.

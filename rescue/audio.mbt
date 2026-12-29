@@ -287,3 +287,37 @@ fn parse_av_group(
     }),
   })
 }
+
+///|
+/// Signed first Opus PTS minus first VP8 PTS. Count only pictures strictly
+/// before the first sound packet, never a picture with the same timestamp.
+#derive(Eq, ToJson)
+pub struct TrackStart {
+  offset_ms : Int32
+  leading_frames : Int32
+  first_packet : Source
+}
+
+///|
+/// Reuse the validated packet cursor only up to the first Opus payload.
+/// Audio and video timestamps are nondecreasing in storage order.
+fn Media::track_start(
+  self : Media,
+  video : Video,
+  window : AudioWindow,
+) -> TrackStart? {
+  let mut count = 0
+  for packet in self.packets_from(video, self.start) {
+    if packet.stream == Opus {
+      return Some({
+        offset_ms: packet.pts_ms - self.start_ms,
+        leading_frames: count,
+        first_packet: packet.source,
+      })
+    }
+    if packet.stream == VP8 && packet.pts_ms < window.start_ms {
+      count += 1
+    }
+  }
+  None
+}

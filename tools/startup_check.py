@@ -68,9 +68,9 @@ def verify(root):
     assert next_group == 14 and key.track == 0 and key.pts == 832 and key.key
 
     # Cut within the Cluster ID, inside the first VP8 payload and in the
-    # SimpleBlock header of the first Opus packet. There are no missing bytes.
+    # SimpleBlock header and payload of the first Opus packet. There are no missing bytes.
     split = [head, chunk[:marker+2], chunk[marker+2:first+16],
-             chunk[first+16:opus+2], chunk[opus+2:], *rest]
+             chunk[first+16:opus+2], chunk[opus+2:opus+6], chunk[opus+6:], *rest]
     # A wrong Opus TOC declares a duration other than 60 ms.
     bad = [head, chunk[:opus+4] + b"\x00" + chunk[opus+5:], *rest]
     for name, slots in [("original", parts), ("split", split), ("backup", bad)]:
@@ -85,6 +85,9 @@ def verify(root):
         assert frame["key"] and frame["pts_ms"] == 0
         offsets = list(accumulate(map(len, slots), initial=0))
         assert offset(frame["source"], offsets) == (rows[0][1] + 4, rows[0][2])
+        onset = segment["onset"]
+        assert onset["offset_ms"] == 658 and onset["leading_frames"] == 10
+        assert offset(onset["first_packet"], offsets) == (audio[0][1] + 4, audio[0][2])
         if name == "backup":
             assert doc["backup"]["fills"] == [dict(chunk=1, candidate_index=0, replaced=True)]
             assert (root / name / "chunks/001.bin").read_bytes() == bad[1]
