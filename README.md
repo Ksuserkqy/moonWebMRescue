@@ -1,6 +1,6 @@
 # WebMRescue
 
-[**打开演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [Mooncakes](https://mooncakes.io/docs/Ksuserkqy/webmrescue) · [90 秒复现](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/demo.md) · [验收清单](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#验收清单) · [使用指南](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md) · [MoonBit API](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md) · [English](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/quickstart.en.md)
+[**打开缺片演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [**核对音频晚到**](https://ksuserkqy.github.io/moonWebMRescue/#late-audio) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [Mooncakes](https://mooncakes.io/docs/Ksuserkqy/webmrescue) · [90 秒复现](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/demo.md) · [验收清单](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#验收清单) · [使用指南](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md) · [MoonBit API](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md) · [English](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/quickstart.en.md)
 
 [![Verify](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) · [MIT](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/LICENSE)
 
@@ -25,7 +25,7 @@
 | [同时缺 03、09 号](https://ksuserkqy.github.io/moonWebMRescue/#missing=3,9) | 12 + 24 + 38 帧 | 查看报告，输入 3000 毫秒，定位到 06 号分片的 2933 毫秒帧 |
 | [缺少首片](https://ksuserkqy.github.io/moonWebMRescue/#missing=0) | 0 帧 | 无可信录制头时停止导出。点「恢复全部」得到 110 帧 |
 
-网页只内嵌合成帆船样例。初次访问和点击「保存离线版」会请求 GitHub Pages。恢复和预览在浏览器本机进行。需要双轨与透明样例时，请使用下方完整离线版。
+网页只内嵌合成帆船和音频晚到两份样例。初次访问和点击「保存离线版」会请求 GitHub Pages。恢复和预览在浏览器本机进行。需要另一份音画同步录制与透明样例时，请使用下方完整离线版。
 
 ### 中断前后分别是什么画面
 
@@ -41,7 +41,7 @@
 
 ### 开头有画面，为什么听不到声音？
 
-打开[完整版离线网页](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest)，在标题旁选「晚到示例」，点「验证解码」。前 10 幅画面没有对应的音频包。点「首包」会停在 658 毫秒，点「预热结束」会停在 775 毫秒。展开报告可核对首包来自 001 号分片的 `[4775, 5734)`。
+打开[音频晚到示例](https://ksuserkqy.github.io/moonWebMRescue/#late-audio)，点「验证解码」。前 10 幅画面没有对应的音频包。点「首包」会停在 658 毫秒，点「预热结束」会停在 775 毫秒。展开报告可核对首包来自 001 号分片的 `[4775, 5734)`。
 
 同一份 Chrome 录制，旧版丢掉了开头 12 帧。现在 70 帧画面和 70 个音频包都能保留。[查看音轨截图](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/late-audio.png) · [复核原始压缩包、像素和 201,600 个采样](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/audio.md#首包晚到)
 
@@ -58,7 +58,7 @@
 已安装 `moonc` 1.0.0-rc3 或更高版本时，在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
 
 ```sh
-moon add Ksuserkqy/webmrescue@0.7.0
+moon add Ksuserkqy/webmrescue@0.7.1
 ```
 
 在调用方的 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/rescue"`。只检查 Opus 包时可单独导入 `"Ksuserkqy/webmrescue/opus"`。库没有第三方模块依赖，支持 JavaScript、Native、Wasm 和 Wasm GC。

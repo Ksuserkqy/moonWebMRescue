@@ -1,8 +1,8 @@
 "use strict";
 const $ = id => document.getElementById(id);
 const video = $("video");
-const singleExample = $("examples").options.length === 1;
-$("offline").hidden = !singleExample || location.protocol !== "https:";
+const publicDemo = $("examples").dataset.edition === "pages";
+$("offline").hidden = !publicDemo || location.protocol !== "https:";
 const bytes = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
 const two = value => String(value).padStart(2, "0");
 const time = ms => ms == null ? "未知" :
@@ -422,7 +422,8 @@ $("guide").onclick = () => {
     "本地补片需要传输前保存的可信 SHA-256 清单。打开分片文件夹后点「选择备份」，可一次选多个文件。只在内存中使用匹配内容。",
     "逐片对照从原始分片开始，两种策略各试一次。示例中点一行即可预览，本地目录只提供只读对照。",
     "勾选「多选」后可以同时移除多个分片，再点已缺编号可以还原该片。取消多选时只保留最后选中的缺片。",
-    ...(!singleExample ? ["标题旁可切换双轨、晚到或透明示例。双轨的「首包」和「预热结束」可定位画面。"] : []),
+    publicDemo ? "标题旁可切换帆船和音频晚到两个合成示例。" : "标题旁可切换双轨、晚到或透明示例。",
+    "在晚到示例中点击「验证解码」查看峰值，点「首包」和「预热结束」可定位画面。",
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「下载 ZIP」将每个独立片段和 JSON 报告保存在一个包里。先点「验证解码」可以把结果带进报告。ZIP 未加密，含实际录屏。",
     "「打开录屏」支持单个 WebM 文件或分片文件夹。有 capture.json 时按清单读取，否则需确认同一组 .bin 或 .part 分片的首尾编号。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
@@ -879,9 +880,9 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false,
   sample = isSample;
   if (load) {
     folder = Boolean(file?.entries);
-    $("examples").hidden = singleExample || !sample;
-    $("kind").hidden = sample && !singleExample;
-    $("kind").textContent = sample ? "缺片示例" : folder ? "分片目录" : "本地文件";
+    $("examples").hidden = !sample;
+    $("kind").hidden = sample;
+    $("kind").textContent = folder ? "分片目录" : "本地文件";
     $("name").textContent = file?.name || $("examples").selectedOptions[0].dataset.title;
     $("meta").textContent = "";
   }
