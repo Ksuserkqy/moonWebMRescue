@@ -147,6 +147,8 @@ let first : Bytes? = plan.output(0)
 
 支持毫秒时间基、已知或未知长度 Cluster、单路 VP8、实测的透明 BlockGroup 或受限的 Chrome VP8 + Opus 双轨布局。相邻的单轨 VP8 簇可延续预测帧，遇到缺片或损坏须从关键帧重新开始。双轨保留预热包，起点附近的声音可能与连续解码有差异。当前内存模式上限 256 MiB、65,536 个槽位。录制头的版本字段重复或自相矛盾时，报告 `invalid_ebml` 并停止导出。遇到隐藏参考帧时跳过该簇。暂不支持 VP9、AV1、任意 WebM 布局或索引重建。[接口、资源限制与格式依据](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md)列出具体约束。
 
+如果录屏在写入尾部索引时中断，已确认元素边界上的 Cues、Tags 或 SeekHead 标记可以界定前一个流式视频簇的结束位置。索引不完整或长度无效时，隔离本连续区间的残余字节，避免把元数据中的图像误当作正片。可用 `moon test rescue/clusters_wbtest.mbt` 复测。
+
 ## 开发记录与许可
 
 [版本记录](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/CHANGELOG.md) · [实现取舍与 AI 协作](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/engineering.md) · [提交可复现问题](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/CONTRIBUTING.md) · [合成样例来源](https://github.com/Ksuserkqy/moonWebMRescue/tree/main/fixtures/chrome/)

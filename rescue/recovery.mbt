@@ -280,6 +280,24 @@ fn Scan::limit(self : Scan) -> String? {
 }
 
 ///|
+/// The caller has already identified a top-level Void or Segment metadata
+/// element. No byte inside its body can be a new media candidate.
+fn metadata_end(b : Bytes, pos : Int32) -> Result[Int32, String] {
+  let p = pos + (if b[pos] == 0xec { 1 } else { 4 })
+  if p < b.length() && b[p] == 0 {
+    return Err("invalid_metadata_size")
+  }
+  guard read_size(b, p, b.length()) is Some(size) else {
+    return Err("truncated_metadata")
+  }
+  guard size.value is Some(_) else { return Err("invalid_metadata_size") }
+  guard size.end(b.length()) is Some(end) else {
+    return Err("truncated_metadata")
+  }
+  Ok(end)
+}
+
+///|
 fn Scan::scan(
   self : Scan,
   run : Run,
@@ -352,15 +370,18 @@ fn Scan::scan(
       return Some(reason)
     }
     if !b[pos:].has_prefix(cluster_id) {
-      // Metadata is not media. Skip the entire element, including marker-like
-      // data inside it, when a previous element established this boundary.
-      if anchored &&
-        element(b, pos, b.length()) is Some(e) &&
-        e.id is (0x1c53bb6b | 0x1254c367 | 0xec | 0x114d9b74) {
-        if !clusters.is_empty() {
-          finish(pos)
+      // A damaged metadata envelope owns the rest of this run. Never
+      // resynchronize inside it, even if its payload resembles a Cluster.
+      if anchored && (b[pos] == 0xec || segment_metadata(b, pos)) {
+        match metadata_end(b, pos) {
+          Ok(end) => {
+            if !clusters.is_empty() {
+              finish(pos)
+            }
+            pos = end
+          }
+          Err(reason) => discard(b.length(), { reason, ms: None, })
         }
-        pos = e.end
         continue
       }
       let to = match b[pos:].find(cluster_id) {

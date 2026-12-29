@@ -199,12 +199,23 @@ fn torn_child(b : Bytes, p : Int32) -> Bool {
 }
 
 ///|
+/// Cues, Tags and SeekHead are siblings of Cluster. Void is global and
+/// cannot terminate an unknown-sized Cluster. Only inspect element boundaries.
+fn segment_metadata(b : Bytes, p : Int32) -> Bool {
+  let tail = b[p:]
+  tail.has_prefix(b"\x1c\x53\xbb\x6b") ||
+  tail.has_prefix(b"\x12\x54\xc3\x67") ||
+  tail.has_prefix(b"\x11\x4d\x9b\x74")
+}
+
+///|
 /// Walk child sizes for live WebM. Looking for the next four magic bytes
 /// directly would split a perfectly good compressed frame. A gap does not
 /// prove a Cluster ends, even when it falls exactly between two blocks.
 fn live_end(
   b : Bytes,
   payload : Int32,
+  anchored : Bool,
   at_eof : Bool,
   keep_prefix : Bool,
   budget : Budget,
@@ -215,16 +226,19 @@ fn live_end(
     if b[p:].has_prefix(cluster_id) {
       return Ok((p, "next_cluster"))
     }
+    // At a proven boundary the sibling ID alone closes the live Cluster.
+    // After resynchronization still require the entire metadata element.
+    if segment_metadata(b, p) &&
+      (anchored || element(b, p, b.length()) is Some(_)) {
+      return Ok((p, "metadata"))
+    }
     guard element(b, p, b.length()) is Some(e) else {
       if keep_prefix && torn_child(b, p) {
         return Ok((p, "prefix"))
       }
       return Err("truncated_live_cluster")
     }
-    match e.id {
-      0x1c53bb6b | 0x1254c367 | 0x114d9b74 => return Ok((p, "metadata"))
-      _ => p = e.end
-    }
+    p = e.end
   }
   if at_eof {
     Ok((p, "eof"))
@@ -259,6 +273,7 @@ fn candidate(
       live_end(
         b,
         size.payload,
+        anchored,
         at_eof,
         anchored && keep_prefix && audio is None,
         budget,
