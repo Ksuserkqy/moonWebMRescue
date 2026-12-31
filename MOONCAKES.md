@@ -11,7 +11,7 @@ Install the [MoonBit toolchain](https://www.moonbitlang.com/download/) with `moo
 ```sh
 moon new --user example --name playback playback
 cd playback
-moon add Ksuserkqy/webmrescue@0.7.1
+moon add Ksuserkqy/webmrescue@0.8.0
 ```
 
 Use the following contents for `cmd/main/moon.pkg`.

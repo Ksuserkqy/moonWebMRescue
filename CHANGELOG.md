@@ -2,6 +2,14 @@
 
 [项目首页](README.md) · [全部提交](https://github.com/Ksuserkqy/moonWebMRescue/commits/main/) · [验收方法](docs/validation.md)
 
+## [v0.8.0](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.8.0) · 2026-12-31
+
+[动手移除一个音频包](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap) · [断点画面](docs/audio-gap.png) · [独立复核方法](docs/audio.md#分片编号齐全时的音轨断点)
+
+- [#57](https://github.com/Ksuserkqy/moonWebMRescue/pull/57) 在分片编号连续的录制里识别音轨中断。当前簇满足独立起播和音频预热条件时，保留从关键帧开始的画面。合成录制移除一个纯音频簇后，从 58 帧提高到 70 帧，分成可独立播放的两段。
+- 报告新增可选的 `gaps[].discontinuity`，保留相邻 Opus 包的时间戳。视频重启时间单独记录，不能据此推算丢失时长。新增六组实验，核对编码载荷、时间、解码画面和预热后的采样。
+- 网页和离线版可切换三种受损输入，逐帧检查断点，下载同一份受损文件再用命令行复核。公开页面仍只内嵌两份合成录制。
+
 ## [v0.7.1](https://github.com/Ksuserkqy/moonWebMRescue/releases/tag/v0.7.1) · 2026-12-29
 
 - [直接核对晚到的音频](https://ksuserkqy.github.io/moonWebMRescue/#late-audio)。公开演示默认仍是缺 07 号的帆船，标题旁可以切换到双轨样例。点击「保存离线版」可将这两份合成样例一起保存。
