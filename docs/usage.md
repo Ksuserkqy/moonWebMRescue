@@ -4,7 +4,9 @@
 
 以下命令均从仓库根目录运行。
 
-在[公开演示](https://ksuserkqy.github.io/moonWebMRescue/)标题旁切换帆船与[音频晚到](https://ksuserkqy.github.io/moonWebMRescue/#late-audio)。点「保存离线版」会保存两份合成样例及完整工具，不会带上自己打开的文件。
+在[公开演示](https://ksuserkqy.github.io/moonWebMRescue/)标题旁切换帆船与[音频晚到](https://ksuserkqy.github.io/moonWebMRescue/#late-audio)。选择「晚到示例」后，可以切换[少 1 包音频](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap)、少 2 包音频或音画都缺。点「原始分片」回到分片选择。只有合成样例提供这种操作。
+
+点「保存离线版」会保存两份合成样例及完整工具，不会带上自己打开的文件。
 
 ## 离线体验
 

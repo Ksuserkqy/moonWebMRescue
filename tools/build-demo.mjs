@@ -29,13 +29,21 @@ for (const [name, title, label] of samples) {
   const sample = JSON.parse(text(folder + "capture.json"));
   chunks[name] = Array.from({ length: sample.expected_count }, (_, i) =>
     encoded(folder + "chunks/" + String(i).padStart(3, "0") + ".bin"));
+  // The byte cuts in audio_lab.js belong only to this synthetic recording.
+  if (name === "late") {
+    const hash = createHash("sha256");
+    for (const data of chunks[name]) hash.update(data, "base64");
+    if (hash.digest("hex") !== "1accaf4f4d9a415ecb00bbb71d0cf868c875dffd9cf8e07148ad0561426b6943") {
+      throw new Error("Recheck the audio gap scenarios against the updated recording");
+    }
+  }
   // Save expected digests before any loss or corruption is simulated.
   catalogs[name] = {mime:sample.mime, sequence_base:0, directory:"chunks", pattern:"NNN.bin",
     expected_count:chunks[name].length,
     sha256:chunks[name].map(data => createHash("sha256").update(data, "base64").digest("hex"))};
   options.push('<option value="' + name + '" data-title="' + title + '">' + label + '</option>');
 }
-const app = [text("web/app.js"), text("web/audio.js"), text("web/edges.js")].join("\n").replace(/\r\n?/g, "\n");
+const app = [text("web/app.js"), text("web/audio.js"), text("web/audio_lab.js"), text("web/edges.js")].join("\n").replace(/\r\n?/g, "\n");
 const content = {
   STYLE: text("web/style.css"),
   APP: app,

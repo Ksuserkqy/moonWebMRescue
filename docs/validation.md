@@ -9,7 +9,7 @@
 使用同一份源码复测。先用 `git rev-parse HEAD` 记录提交，在 [Actions](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml) 中打开该提交对应的运行。复测正式版可在新目录执行以下命令。
 
 ```sh
-git clone --branch v0.7.1 --depth 1 https://github.com/Ksuserkqy/moonWebMRescue.git
+git clone --branch v0.8.0 --depth 1 https://github.com/Ksuserkqy/moonWebMRescue.git
 cd moonWebMRescue
 git rev-parse HEAD
 moon version --all
@@ -57,7 +57,7 @@ python3 tools/verify.py
 | 环节 | 当前固定输入的结果 |
 | --- | --- |
 | MoonBit 格式检查、静态检查与测试 | JS 全量 95 项，Native、Wasm 和 Wasm GC 各 92 项纯库与示例测试 |
-| Node.js 集成测试 | 19 项 CLI 测试、6 项浏览器解码与音频峰值测试与 3 项断点画面测试 |
+| Node.js 集成测试 | 19 项 CLI 测试、6 项浏览器解码与音频峰值测试和 3 项断点画面测试 |
 | [录制头](../rescue/header_wbtest.mbt) | 逐字节切开头部，两片相邻时输出一致，中间有缺片时不导出。版本矛盾时 CLI 返回 3，视频和 ZIP 都不会创建输出目录 |
 | [无清单编号分片](usage.md#只有编号分片时) | 非零首号、缺首片、缺末片、混合命名与范围溢出。原始范围与清单一致时，两份报告和导出字节相同 |
 | [ZIP 独立读取](../tools/archive_check.py) | 五秒样例、双缺片的两种策略、音视频和透明度场景，共核对 12 段视频及 5 份报告的完整字节、目录与 CRC。重复打包结果相同 |
@@ -117,13 +117,17 @@ export NODE_PATH="$PWD/_build/browser/node_modules"
 node tools/offline.test.cjs
 node tools/build-demo.mjs --pages
 node tools/pages.test.cjs
+node tools/audio_gap.test.cjs
 ```
 
-[离线测试](../tools/offline.test.cjs)在断网 Chrome 中逐一对照 17 种帆船输入在两种策略下的 34 份报告与导出字节，验证目录导入、时间查询、双缺片和三个样例的逐段解码。无清单目录还覆盖取消、错误范围、嵌套同名分片和损坏清单。另用键盘触发 ZIP 下载并逐段比对 CLI 输出，核对包内的定位和解码明细。打包中切换缺片不得下载旧结果。压缩数据损坏时，即使结构可读也不得标为解码通过。[时钟测试](../tools/decode.test.mjs)另外覆盖两种音频时钟、偏差过大、采样数错误和缺少解码器。
+[离线测试](../tools/offline.test.cjs)在断网 Chrome 中逐一对照 17 种帆船输入在两种策略下的 34 份报告与导出字节，验证目录导入、时间查询、双缺片和四个样例的逐段解码。无清单目录还覆盖取消、错误范围、嵌套同名分片和损坏清单。另用键盘触发 ZIP 下载并逐段比对 CLI 输出，核对包内的定位和解码明细。打包中切换缺片不得下载旧结果。压缩数据损坏时，即使结构可读也不得标为解码通过。[时钟测试](../tools/decode.test.mjs)另外覆盖两种音频时钟、偏差过大、采样数错误和缺少解码器。
 
 [Pages 测试](../tools/pages.test.cjs)逐字节核对公开版本只内嵌帆船的 16 个分片和[音频晚到](https://ksuserkqy.github.io/moonWebMRescue/#late-audio)的 19 个分片，验证默认缺片、直达首包和解码峰值。下方可选命令会访问公开部署，用全新浏览器会话验证下载的网页与初次响应逐字节相同。断网后继续切换缺片、验证解码、保存并重新导入视频。
 
+[音轨断点测试](../tools/audio_gap.test.cjs)在公开版和离线完整版中检查三种删除操作。下载受损输入后逐字节校验，交给 CLI 独立分析，与网页报告对照，再重新导入并检查断点画面与解码结果。六组 FFmpeg 对照见[音轨断点实验](audio.md#分片编号齐全时的音轨断点)。
+
 ```sh
+VERIFY_PAGES_LIVE=1 node tools/audio_gap.test.cjs
 VERIFY_PAGES_LIVE=1 node tools/pages.test.cjs
 ```
 
@@ -149,7 +153,7 @@ python3 tools/core_coverage.py
 python3 tools/core_coverage.py --uncovered
 ```
 
-使用 `moonc v1.0.0-rc3+59b6157b9` 时，两个库的 71 项测试在 JS 目标命中 1,204 / 1,226 个插桩点，约 98.2%。编译器和目标会改变插桩点。该统计只衡量代码执行情况，独立解码及内容一致性由下方实验验证。
+使用 `moonc v1.0.0-rc3+59b6157b9` 时，v0.8.0 两个库的 90 项测试在 JS 目标命中 1,323 / 1,345 个插桩点，约 98.4%。编译器和目标会改变插桩点。该统计只衡量代码执行情况，独立解码及内容一致性由下方实验验证。
 
 - [容器测试](../rescue/clusters_wbtest.mbt)把能独立通过结构校验的视频簇放入索引或标签中，确认它不会被导出，随后的预测帧也不能沿用旧参考。
 - [双轨测试](../rescue/audio_wbtest.mbt)覆盖重复配置、不连续音频、同轨时间回退和可变码率包中的空帧，并要求后续独立片段重新预热。[透明度测试](../rescue/alpha_wbtest.mbt)拒绝同一帧的重复附加平面。

@@ -1,10 +1,18 @@
 # WebMRescue
 
-[**打开缺片演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [**核对音频晚到**](https://ksuserkqy.github.io/moonWebMRescue/#late-audio) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [Mooncakes](https://mooncakes.io/docs/Ksuserkqy/webmrescue) · [90 秒复现](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/demo.md) · [验收清单](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#验收清单) · [使用指南](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md) · [MoonBit API](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md) · [English](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/quickstart.en.md)
+[**打开缺片演示**](https://ksuserkqy.github.io/moonWebMRescue/) · [**试一次音频丢包**](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap) · [下载正式版](https://github.com/Ksuserkqy/moonWebMRescue/releases/latest) · [Mooncakes](https://mooncakes.io/docs/Ksuserkqy/webmrescue) · [90 秒复现](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/demo.md) · [验收清单](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/validation.md#验收清单) · [使用指南](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/usage.md) · [MoonBit API](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/library.md) · [English](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/quickstart.en.md)
 
 [![Verify](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/Ksuserkqy/moonWebMRescue/actions/workflows/verify.yml?query=branch%3Amain) · [MIT](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/LICENSE)
 
 浏览器录屏上传到一半丢了几片，哪些画面还能独立播放？WebMRescue 用 **MoonBit** 从仍然存在的 WebM 字节中提取可独立起播的片段，保留原始时间戳。你可以追查任意保留帧来自哪个分片、哪段字节。缺失的内容不会被猜补。
+
+## 少一个音频包，会丢掉几帧画面？
+
+[打开受损样例](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap)，点「断点对照」。左边是 FRAME 23，右边是独立解码的 FRAME 24。两边的音频包相隔 121 毫秒，画面仍然连续。**同一个受损文件，v0.7.1 留下 58 帧，v0.8.0 保留全部 70 帧。** 缺失的音频包仍然缺失。
+
+再试[少两包音频](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap=2)，三段仍有 70 帧。换成[音画都缺](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap=mixed)，只剩 68 帧。点「下载受损样例」，可以把同一份文件交给[命令行独立复核](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/cli.md#复核网页上的受损样例)。
+
+[查看断点截图](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/audio-gap.png) · [检查重启条件和六组实验](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/audio.md#分片编号齐全时的音轨断点)
 
 ## 用备份找回 12 帧
 
@@ -58,7 +66,7 @@
 已安装 `moonc` 1.0.0-rc3 或更高版本时，在现有项目根目录添加 [Ksuserkqy/webmrescue](https://mooncakes.io/docs/Ksuserkqy/webmrescue)。
 
 ```sh
-moon add Ksuserkqy/webmrescue@0.7.1
+moon add Ksuserkqy/webmrescue@0.8.0
 ```
 
 在调用方的 `moon.pkg` 导入 `"Ksuserkqy/webmrescue/rescue"`。只检查 Opus 包时可单独导入 `"Ksuserkqy/webmrescue/opus"`。库没有第三方模块依赖，支持 JavaScript、Native、Wasm 和 Wasm GC。
