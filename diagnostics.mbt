@@ -67,9 +67,15 @@ fn explain(report : @rescue.Report) -> Unit {
     }
   }
   for gap in report.gaps {
-    println(
-      "跳过时间窗 [\{describe(gap.start_ms)}, \{describe(gap.resume_ms)})",
-    )
+    if gap.discontinuity is Some(d) {
+      println(
+        "音频包时间不连续（\{d.reason}），\{d.before_ms} ms 至 \{d.after_ms} ms 相隔 \{d.after_ms-d.before_ms} ms。画面从 \{describe(gap.resume_ms)} 的关键帧重新起播。",
+      )
+    } else {
+      println(
+        "跳过时间窗 [\{describe(gap.start_ms)}, \{describe(gap.resume_ms)})",
+      )
+    }
     for d in gap.discarded {
       println(
         "  \{discard_reason(d.reason)}（\{d.reason}），跳过 \{byte_range(d.source)}，共 \{d.source.bytes} 字节",

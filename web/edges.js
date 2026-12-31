@@ -12,7 +12,10 @@ function inspectGap(gap, right) {
   video.pause();
   const summary = $("edgeSummary");
   summary.replaceChildren(icon("split"), el("strong", "", gapLabel(gap)));
-  if (gap.start_ms != null && gap.resume_ms != null) {
+  if (gap.discontinuity) {
+    summary.append(el("span", "", "音频 " + time(gap.discontinuity.before_ms) +
+      " – " + time(gap.discontinuity.after_ms) + " · 两侧分别解码"));
+  } else if (gap.start_ms != null && gap.resume_ms != null) {
     summary.append(el("span", "", "跳过 " + time(gap.start_ms) + " – " + time(gap.resume_ms)));
   }
   $("edgeViews").replaceChildren();

@@ -69,6 +69,13 @@ pub struct Discard {
 }
 
 #derive(Eq, @json.ToJson)
+pub struct Discontinuity {
+  reason : String
+  before_ms : Int32
+  after_ms : Int32
+}
+
+#derive(Eq, @json.ToJson)
 pub struct FrameTrace {
   segment_index : Int32
   pts_ms : Int32
@@ -86,6 +93,7 @@ pub struct FrameWindow {
 
 #derive(Eq, @json.ToJson)
 pub struct Gap {
+  discontinuity : Discontinuity?
   start_ms : Int32?
   resume_ms : Int32?
   missing : Array[Int32]
