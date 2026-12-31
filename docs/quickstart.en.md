@@ -22,6 +22,8 @@ Download the [latest release](https://github.com/Ksuserkqy/moonWebMRescue/releas
 
 [Open the delayed audio capture](https://ksuserkqy.github.io/moonWebMRescue/#late-audio) or select **晚到示例** in the offline HTML. Click **验证解码**. In this Chrome capture, ten pictures precede the first Opus packet. Jump to the first packet at 658 ms with **首包** or to the third at 775 ms with **预热结束**. The [waveform](late-audio.png) shows local decode peaks only after verification. All 70 pictures and 70 Opus packets keep their original timestamps. Run `moon run . -- --manifest examples/late-audio/capture.json` to locate the first audio payload at bytes [4775, 5734) in chunk 001.
 
+[Remove one audio packet](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap) and click **断点对照**. The pictures read FRAME 23 and FRAME 24. Two independently playable segments retain all 70 pictures and 69 Opus packets. The 121 ms between packet timestamps includes the normal packet interval. Try [removing pictures too](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap=mixed) to see the count drop to 68. Click **下载受损样例** to download the actual input and run `node webmrescue.js --input audio-gap-mixed.webm --json` with the CLI release.
+
 ## Use the MoonBit libraries
 
 Run `moon add Ksuserkqy/webmrescue@0.7.1` in your application. The [two-frame example](../MOONCAKES.md) recovers two VP8 segments from chunks 12 and 10, preserving the missing slot at 11. It runs on JavaScript, Native, Wasm and Wasm GC. The [registry package](https://mooncakes.io/docs/Ksuserkqy/webmrescue) also includes a standalone Opus packet inspector.

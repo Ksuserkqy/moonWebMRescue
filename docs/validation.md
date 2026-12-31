@@ -117,13 +117,17 @@ export NODE_PATH="$PWD/_build/browser/node_modules"
 node tools/offline.test.cjs
 node tools/build-demo.mjs --pages
 node tools/pages.test.cjs
+node tools/audio_gap.test.cjs
 ```
 
 [离线测试](../tools/offline.test.cjs)在断网 Chrome 中逐一对照 17 种帆船输入在两种策略下的 34 份报告与导出字节，验证目录导入、时间查询、双缺片和三个样例的逐段解码。无清单目录还覆盖取消、错误范围、嵌套同名分片和损坏清单。另用键盘触发 ZIP 下载并逐段比对 CLI 输出，核对包内的定位和解码明细。打包中切换缺片不得下载旧结果。压缩数据损坏时，即使结构可读也不得标为解码通过。[时钟测试](../tools/decode.test.mjs)另外覆盖两种音频时钟、偏差过大、采样数错误和缺少解码器。
 
 [Pages 测试](../tools/pages.test.cjs)逐字节核对公开版本只内嵌帆船的 16 个分片和[音频晚到](https://ksuserkqy.github.io/moonWebMRescue/#late-audio)的 19 个分片，验证默认缺片、直达首包和解码峰值。下方可选命令会访问公开部署，用全新浏览器会话验证下载的网页与初次响应逐字节相同。断网后继续切换缺片、验证解码、保存并重新导入视频。
 
+[音轨断点测试](../tools/audio_gap.test.cjs)在公开版和离线完整版中检查三种删除操作。下载受损输入后逐字节校验，交给 CLI 独立分析，与网页报告对照，再重新导入并检查断点画面与解码结果。六组 FFmpeg 对照见[音轨断点实验](audio.md#分片编号齐全时的音轨断点)。
+
 ```sh
+VERIFY_PAGES_LIVE=1 node tools/audio_gap.test.cjs
 VERIFY_PAGES_LIVE=1 node tools/pages.test.cjs
 ```
 

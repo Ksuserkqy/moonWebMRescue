@@ -83,6 +83,7 @@ function button(cls, title, action) {
   return b;
 }
 
+let cut = "0", damagedSample;
 let envelopes = [];
 let worker, report, verification, selection = -1, omitted = [7], generation = 0, currentUrl;
 let sample = true, folder = false, duration = 0, origin = 0, task = 0;
@@ -230,7 +231,17 @@ function timeline() {
   report.segments.forEach((s, i) => {
     const next = media(i + 1);
     const gap = next && gaps.get(next.start_ms);
-    const limit = next ? (gap?.start_ms ?? (gap ? s.last_ms : next.start_ms)) : origin + duration;
+    // A clock jump proves a decoder restart, not a lost-video duration.
+    // Mark its exact restart instant, never a guessed span of missing video.
+    const limit = !next ? origin + duration :
+      gap && !gap.discontinuity ? (gap.start_ms ?? s.last_ms) : next.start_ms;
+    const jump = gaps.get(s.start_ms);
+    if (jump?.discontinuity) {
+      const marker = button("clockBreak", "断点对照 · " + gapLabel(jump) + " · " +
+        time(s.start_ms) + " 重新起播", () => inspectGap(jump, i));
+      marker.style.left = (s.start_ms - origin) / duration * 100 + "%";
+      track.append(marker);
+    }
     if (cursor < s.start_ms) {
       const cut = gaps.get(s.start_ms);
       const lost = cut ? button("loss", "断点对照 · " + gapLabel(cut),
@@ -253,6 +264,12 @@ function render() {
   const total = segments.reduce((sum, s) => sum + s.frames, 0);
   const codec = report.audio ? "VP8 + Opus" : "VP8";
   const metadata = track ? codec + "  ·  " + track.width + " × " + track.height : "WebM";
+  $("skipKey").hidden = !gaps.some(g => !g.discontinuity);
+  $("clockKey").hidden = !gaps.some(g => g.discontinuity);
+  const firstJump = gaps.find(g => g.discontinuity);
+  $("viewBreak").hidden = !firstJump;
+  $("viewBreak").onclick = firstJump ? () =>
+    inspectGap(firstJump, segments.findIndex(s => s.start_ms === firstJump.resume_ms)) : null;
   $("meta").textContent = (sample ? "Chrome MediaRecorder  ·  " : "") + metadata;
   $("summary").textContent = segments.length ?
     segments.length + " 个独立片段，共保留 " + total + " 帧" : "没有可导出的片段";
@@ -290,7 +307,7 @@ function render() {
   timeline();
   $("report").disabled = false;
   archiveState();
-  $("simulation").hidden = !sample;
+  $("simulation").hidden = !sample || cut !== "0";
   $("sample").hidden = sample;
 }
 function markSelected() {
@@ -427,7 +444,7 @@ $("guide").onclick = () => {
     "逐片对照从原始分片开始，两种策略各试一次。示例中点一行即可预览，本地目录只提供只读对照。",
     "勾选「多选」后可以同时移除多个分片，再点已缺编号可以还原该片。取消多选时只保留最后选中的缺片。",
     publicDemo ? "标题旁可切换帆船和音频晚到两个合成示例。" : "标题旁可切换双轨、晚到或透明示例。",
-    "在晚到示例中点击「验证解码」查看峰值，点「首包」和「预热结束」可定位画面。",
+    "在晚到示例中切换丢包情景。下载受损样例再打开，可独立复测恢复结果。点「验证解码」查看峰值，点「首包」和「预热结束」定位画面。",
     "点击片段或时间线预览。显示的是第一帧和最后一帧的原始时间戳。缺片和结构损坏会隔开两个片段，起止证据不足时显示未知。",
     "「下载 ZIP」将每个独立片段和 JSON 报告保存在一个包里。先点「验证解码」可以把结果带进报告。ZIP 未加密，含实际录屏。",
     "「打开录屏」支持单个 WebM 文件或分片文件夹。有 capture.json 时按清单读取，否则需确认同一组 .bin 或 .part 分片的首尾编号。支持单路 VP8 或特定 Chrome VP8 + Opus 录制，合计最大 256 MiB。文件只在浏览器内存中处理，重新载入页面会丢弃当前结果。",
@@ -846,12 +863,15 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false,
   $("restore").disabled = true;
   if (file !== undefined) $("restore").hidden = true;
   if ($("edges").open) $("edges").close();
+  $("viewBreak").hidden = true;
+  $("viewBreak").onclick = null;
   const version = ++generation;
   const load = file !== undefined || !worker;
   const isSample = load ? !file : sample;
+  if (load) prepareCuts(isSample && $("examples").value === "late");
   closeImpact();
   $("compare").disabled = true;
-  $("compare").hidden = !isSample && !(load ? file?.entries : folder);
+  $("compare").hidden = cut !== "0" || (!isSample && !(load ? file?.entries : folder));
   if (load) {
     impact = undefined;
     $("impactRows").replaceChildren();
@@ -894,11 +914,12 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false,
     $("examples").hidden = !sample;
     $("kind").hidden = sample;
     $("kind").textContent = folder ? "分片目录" : "本地文件";
-    $("name").textContent = file?.name || $("examples").selectedOptions[0].dataset.title;
+    $("name").textContent = file?.name || (cut === "0" ?
+      $("examples").selectedOptions[0].dataset.title : "音轨断点");
     $("meta").textContent = "";
   }
   $("name").title = $("name").textContent;
-  $("simulation").hidden = !sample;
+  $("simulation").hidden = !sample || cut !== "0";
   $("sample").hidden = sample;
   omitted = missing;
   try {
@@ -907,6 +928,12 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false,
     if (load && !folder) {
       chunks = file ? [new Uint8Array(await file.arrayBuffer())] :
         JSON.parse($("demo").textContent)[$("examples").value].map(bytes);
+      if (sample && cut !== "0") {
+        // A damaged sample is passed as a single file, exactly as it will
+        // be saved. No lost-slot metadata or intact bytes reach the worker.
+        damagedSample = cutAudioSample(chunks, cut);
+        chunks = [new Uint8Array(await damagedSample.arrayBuffer())];
+      }
       if (version !== generation) return;
       if (sample) {
         $("slots").replaceChildren();
@@ -944,6 +971,7 @@ async function analyze(missing, file, initialPrefix = false, seekPrefix = false,
     backup = result.backup;
     if (backup) backupId = useBackup;
     showBackup(result);
+    showCutResult();
     $("compare").disabled = false;
     render();
     if (!report.segments.length) return clearPlayer("无可预览片段");
@@ -1063,7 +1091,22 @@ $("fileInput").onchange = () => {
   analyze([], file);
 };
 $("prefix").onchange = () => analyze(omitted, undefined, false, false, backupId);
-$("examples").onchange = $("sample").onclick = () => analyze($("examples").value === "late" ? [] : [7], null);
+$("examples").onchange = $("sample").onclick = () => {
+  cut = "0";
+  return analyze($("examples").value === "late" ? [] : [7], null);
+};
+for (const choice of $("audioLab").querySelectorAll("[data-cut]")) {
+  choice.onclick = () => {
+    if (choice.dataset.cut === cut && !omitted.length) return;
+    cut = choice.dataset.cut;
+    return analyze([], null);
+  };
+}
+$("saveDamaged").onclick = () => {
+  if (damagedSample && sample && cut !== "0") {
+    saveFile(damagedSample, "audio-gap-" + cut + ".webm");
+  }
+};
 $("reset").onclick = () => analyze([]);
 $("multi").onchange = () => {
   if (!$("multi").checked && omitted.length > 1) analyze(omitted.slice(-1));
@@ -1077,7 +1120,9 @@ matchMedia("(max-width: 530px)").onchange = () => {
 // into the URL, and changing a fragment cannot open files or start downloads.
 function initialExample() {
   const hash = location.hash;
-  if (hash === "#late-audio" && $("examples").querySelector('option[value="late"]')) {
+  const lab = /^#audio-gap(?:=(1|2|mixed))?$/.exec(hash);
+  if ((lab || hash === "#late-audio") && $("examples").querySelector('option[value="late"]')) {
+    cut = lab ? lab[1] || "1" : "0";
     $("examples").value = "late";
     return analyze([], null);
   }

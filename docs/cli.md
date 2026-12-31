@@ -43,6 +43,16 @@ JSON 的 `backup.fills` 列出补回的原编号 `chunk`、从 0 开始的备份
 
 对于支持的 VP8 + Opus 录制，执行 `node webmrescue.js --manifest capture.json --json`。在每个 `report.segments[]` 中，`onset.offset_ms` 是首个 Opus 包相对视频首帧的毫秒差，正值表示音频晚到。`onset.leading_frames` 统计音频包之前的画面数。`onset.first_packet` 给出首包载荷的分片编号与字节区间，左闭右开。`audio.warmup_until_ms` 指向第三包。命令行只检查结构。
 
+## 复核网页上的受损样例
+
+[打开少一包音频的录制](https://ksuserkqy.github.io/moonWebMRescue/#audio-gap)，点「下载受损样例」。将下载的文件放到解压后的 `webmrescue.js` 旁，执行以下只读命令。
+
+```sh
+node webmrescue.js --input audio-gap-1.webm --json
+```
+
+检查 `report.segments`，两段分别有 24 和 46 帧，音频合计 69 包。在 `report.gaps[0]` 中，`discontinuity.before_ms` 和 `discontinuity.after_ms` 为 1560 和 1681，第二段视频从 `resume_ms` 为 1667 的关键帧开始。可用同样的方法检查 `audio-gap-2.webm` 和 `audio-gap-mixed.webm`。CLI 只检查结构，画面与采样另见[解码验证](audio.md#分片编号齐全时的音轨断点)。
+
 ## 分析自己的录屏
 
 ```sh

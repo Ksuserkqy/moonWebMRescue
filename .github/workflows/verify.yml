@@ -79,6 +79,7 @@ jobs:
           node tools/offline.test.cjs
           node tools/build-demo.mjs --pages
           node tools/pages.test.cjs
+          node tools/audio_gap.test.cjs
       - name: Assemble release files and test the unpacked CLI
         run: python3 tools/package_release.py _build/distribution
       - name: Upload verified release files

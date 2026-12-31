@@ -57,6 +57,18 @@
       <p id="meta"></p>
       <button class="quiet" id="sample" hidden><svg class="icon"><use href="#ico-back"/></svg>返回示例</button>
     </div>
+    <section id="audioLab" aria-label="合成录制丢包实验" hidden>
+      <div class="cuts" role="group" aria-label="选择要从示例中移除的内容">
+        <button data-cut="0">原始分片</button>
+        <button data-cut="1">少 1 包音频</button>
+        <button data-cut="2">少 2 包音频</button>
+        <button data-cut="mixed">音画都缺</button>
+      </div>
+      <p id="cutResult" role="status"></p>
+      <button id="saveDamaged" class="link" hidden>
+        <svg class="icon"><use href="#ico-download"/></svg>下载受损样例
+      </button>
+    </section>
     <div id="notice" role="alert" hidden></div>
     <div class="workspace" id="workspace">
       <section aria-label="恢复视频预览" id="viewer">
@@ -106,7 +118,8 @@
           <button class="link" id="restore" hidden aria-controls="repairNote">
             <svg class="icon"><use href="#ico-open"/></svg><span id="restoreLabel">备份补片</span>
           </button>
-          <div class="legend"><i></i>保留<i></i>跳过</div>
+          <button id="viewBreak" class="link" hidden><svg class="icon"><use href="#ico-split"/></svg>断点对照</button>
+          <div class="legend"><i></i>保留<span id="skipKey"><i></i>跳过</span><span id="clockKey" hidden><i></i>音轨断点</span></div>
         </div>
         <div id="scale"></div>
         <div id="timeline" aria-label="点击保留区间预览片段，点击缺口对照画面"></div>
