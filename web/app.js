@@ -181,6 +181,10 @@ function drawSegment(s, i) {
   $("segments").append(row);
 }
 function gapLabel(g) {
+  if (g.discontinuity) {
+    const {before_ms, after_ms} = g.discontinuity;
+    return "音频包相隔 " + (after_ms - before_ms) + " ms";
+  }
   const known = g.start_ms != null && g.resume_ms != null;
   const label = known ? ((g.resume_ms - g.start_ms) / 1000).toFixed(3) + " 秒" : "时长未知";
   const reasons = [];
@@ -565,7 +569,14 @@ $("report").onclick = () => {
   if (report.error) area.append(el("p", "", "诊断代码 " + report.error));
   if (report.missing.length) area.append(el("p", "", "缺少分片 " + report.missing.join("、")));
   for (const g of report.gaps) {
-    area.append(el("strong", "", "跳过 " + time(g.start_ms) + " – " + time(g.resume_ms)));
+    if (g.discontinuity) {
+      const {before_ms, after_ms} = g.discontinuity;
+      area.append(el("strong", "", gapLabel(g) + " · 从 " + time(g.resume_ms) + " 的关键帧重新起播"));
+      area.append(el("p", "", "相邻保留包的时间为 " + time(before_ms) + " 和 " +
+        time(after_ms) + "。仅凭包间隔无法确定丢失时长或数量。"));
+    } else {
+      area.append(el("strong", "", "跳过 " + time(g.start_ms) + " – " + time(g.resume_ms)));
+    }
     for (const d of g.discarded) {
       area.append(el("p", "", spanText(d.source) + " · " + (issues[d.reason] || d.reason)));
     }

@@ -143,6 +143,10 @@ fn AVProgress::window(self : AVProgress) -> AudioWindow? {
 }
 
 ///|
+/// MediaRecorder timestamps jitter around the 60 ms Opus cadence.
+let max_opus_step_ms : Int32 = 80
+
+///|
 /// Interleaving is non-decreasing globally, strictly increasing per track.
 /// A delayed first Opus packet is allowed only at the recording origin.
 /// Before it arrives, every adjacent picture must still be within 180 ms.
@@ -236,7 +240,7 @@ fn parse_av_group(
       }
       if last_audio >= 0 {
         let step = pts - last_audio
-        guard step >= 40 && step <= 80 else {
+        guard step >= 40 && step <= max_opus_step_ms else {
           return reject("audio_discontinuity")
         }
       } else {

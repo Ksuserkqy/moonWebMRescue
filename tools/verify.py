@@ -205,10 +205,11 @@ def main():
     run(sys.executable, "tools/evaluate.py")
     run(sys.executable, "tools/av_check.py")
     run(sys.executable, "tools/startup_check.py")
+    run(sys.executable, "tools/audio_gap_check.py")
     verify_shifted_av_boundaries()
     run(sys.executable, "tools/gap_matrix.py")
     print("PASS  MoonBit × 4 targets · CLI · libopus · 20 reference packets · "
-          "13 inter-Cluster + 54 video + 21 A/V + 8 delayed Opus + 22 re-split scenarios · 279 slot masks × 2 modes")
+          "13 inter-Cluster + 54 video + 21 A/V + 8 delayed Opus + 6 audio gaps + 22 re-split scenarios · 279 slot masks × 2 modes")
 
 
 if __name__ == "__main__":

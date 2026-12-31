@@ -128,6 +128,10 @@ if plan.packets(0) is Some(packets) {
 
 `packet.stream` 区分 VP8 彩色帧、独立的 Alpha 帧和 Opus 包。Alpha 紧跟对应彩色帧，两者时间戳和关键帧标志一致，但解码器状态彼此独立。`media_offset` 从该段第一个 Cluster 标记开始计数，不含重建的文件头。每个包的 `source` 直接给出载荷在原始分片内的范围，可能跨越多个相邻分片。迭代器直接读取已验证的媒体范围，编辑报告数组不会改变返回内容。
 
+### 识别音轨断点
+
+`Gap.discontinuity` 是可选的 `Discontinuity`。若音频时间向前跳跃、两侧都有独立合格的片段，它记录相邻音频包的 `before_ms` 与 `after_ms`，原因为 `audio_discontinuity`。此时 `Gap.start_ms` 为空，`resume_ms` 是新段首幅视频画面的时间。空的 `discarded` 和 `missing` 是有效结果。调用方应把这个边界与编号缺失、摘要不符和废弃原始字节分开显示。[六组实验](audio.md#分片编号齐全时的音轨断点)
+
 ### 追溯双轨起点
 
 对双轨片段，`plan.report.segments[i].onset` 为 `Some(TrackStart)`。其中 `offset_ms` 等于首个 Opus 包时间减视频首帧时间，负数表示音频先到。`leading_frames` 只计算时间严格早于首包的视频帧，同毫秒的画面不计入。`first_packet` 是首个 Opus 压缩包的 `Source`，可跨分片，不含容器的块头。它与 `plan.packets(i)` 遍历到的第一个 Opus 包对应。单轨片段的 `onset` 为 `None`。参见[录制与字节对照](audio.md#首包晚到)。

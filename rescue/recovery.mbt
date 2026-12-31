@@ -48,9 +48,20 @@ pub struct Discard {
 }
 
 ///|
+/// Adjacent retained Opus packet timestamps across a decoder restart.
+/// Their difference is not a duration of lost media.
+#derive(Eq, ToJson)
+pub struct Discontinuity {
+  reason : String
+  before_ms : Int32
+  after_ms : Int32
+}
+
+///|
 /// Bounds are absent when the recording supplies no timestamp evidence.
 #derive(Eq, ToJson)
 pub struct Gap {
+  discontinuity : Discontinuity?
   start_ms : Int32?
   resume_ms : Int32?
   missing : Array[Int32]
@@ -251,13 +262,22 @@ priv struct Scan {
 }
 
 ///|
-fn Scan::finish_gap(self : Scan, resume_ms : Int32?) -> Unit {
-  guard !self.missing.is_empty() || !self.discarded.is_empty() else { return }
+fn Scan::finish_gap(
+  self : Scan,
+  resume_ms : Int32?,
+  discontinuity~ : Discontinuity? = None,
+) -> Unit {
+  guard discontinuity is Some(_) ||
+    !self.missing.is_empty() ||
+    !self.discarded.is_empty() else {
+    return
+  }
   let start_ms = match (self.start_ms, resume_ms) {
     (Some(t), Some(next)) if t >= next => None
     _ => self.start_ms
   }
   self.gaps.push({
+    discontinuity,
     start_ms,
     resume_ms,
     missing: self.missing,
@@ -316,6 +336,9 @@ fn Scan::scan(
   let mut frames = 0
   let mut progress : AVProgress? = None
   let mut before = self.previous
+  // Publish a clock boundary only after the new segment proves it has
+  // an independent keyframe and a complete Opus warmup.
+  let mut clock_from : Int32? = None
   fn finish(end : Int32) -> Unit {
     let source = run.source(begin, end)
     let window = match progress {
@@ -331,7 +354,16 @@ fn Scan::scan(
         .map(s => s.first_video)
         .unwrap_or(clusters[0].start_ms)
       let last_ms = progress.map(s => s.last_video).unwrap_or(self.previous)
-      self.finish_gap(Some(start_ms))
+      let discontinuity : Discontinuity? = match (clock_from, window) {
+        (Some(t), Some(sound)) =>
+          Some({
+            reason: "audio_discontinuity",
+            before_ms: t,
+            after_ms: sound.start_ms,
+          })
+        _ => None
+      }
+      self.finish_gap(Some(start_ms), discontinuity~)
       let media : Media = {
         run,
         start: begin,
@@ -351,6 +383,7 @@ fn Scan::scan(
       })
       self.media.push(media)
     }
+    clock_from = None
     progress = None
     clusters = []
     anchors = []
@@ -410,23 +443,26 @@ fn Scan::scan(
     // rejected Cluster or metadata we cannot infer a recorder startup.
     let opening = offset > 0 &&
       (pos == offset || (!clusters.is_empty() && begin == offset))
-    fn read_group(from_header : Bool) -> (Int32, Result[Group, Rejection]) {
+    fn read_group(
+      from_header : Bool,
+      history : AVProgress?,
+    ) -> (Int32, Result[Group, Rejection]) {
       candidate(
         b,
         pos,
         video,
         audio,
-        progress,
+        history,
         from_header,
         self.previous,
-        can_continue,
+        can_continue && (audio is None || history is Some(_)),
         anchored,
         at_eof,
         self.keep_prefix,
         self.budget,
       )
     }
-    let attempt = read_group(opening)
+    let attempt = read_group(opening, progress)
     // A provisional opening must not swallow a later independent keyframe.
     // Retry once as a fresh segment within this iteration. Both attempts
     // share a budget, and the outer scanner always advances.
@@ -438,7 +474,32 @@ fn Scan::scan(
       (av.first_audio < 0 || av.first_audio > 180) &&
       av.window() is None {
       finish(pos)
-      read_group(false)
+      read_group(false, None)
+    } else if anchored &&
+      self.budget.children >= 0 &&
+      progress is Some(av) &&
+      av.window() is Some(_) &&
+      attempt.1 is Err(rejection) &&
+      (
+        rejection.reason == "audio_discontinuity" ||
+        rejection.reason == "av_skew"
+      ) {
+      // A missing audio-only Cluster can leave a valid video keyframe
+      // exactly at this boundary. Parse the entire candidate again, with
+      // no references and no delayed-start exception. Keep the high-water
+      // timestamp, and do not turn overlapping audio into a restart.
+      let fresh = read_group(false, None)
+      // A video-only first Cluster gives a lower bound on the next
+      // Opus PTS. We still wait for the actual packets before reporting it.
+      if fresh.1 is Ok(g) &&
+        g.progress is Some(next_av) &&
+        next_av.first_audio.max(g.ms) - av.last_audio > max_opus_step_ms {
+        finish(pos)
+        clock_from = Some(av.last_audio)
+        fresh
+      } else {
+        attempt
+      }
     } else {
       attempt
     }

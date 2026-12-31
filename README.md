@@ -144,6 +144,12 @@ moon build --target js --release
 python3 tools/startup_check.py
 ```
 
+### 编号没缺，音频中间却断了
+
+从同一份合成录制中移除装有 1,622 毫秒音频包的完整簇。单文件仍能读出每个元素，但相邻 Opus 包从 1,560 毫秒跳到 1,681 毫秒。旧版等到 2,499 毫秒才继续保留画面。现在可从 1,667 毫秒的独立关键帧重新起播，前后共保留 70 帧、69 个音频包。两段各自验证预热，时间不改写。
+
+执行 `moon build --target js --release` 和 `python3 tools/audio_gap_check.py` 可复现[六组音轨断点实验](https://github.com/Ksuserkqy/moonWebMRescue/blob/main/docs/audio.md#分片编号齐全时的音轨断点)。报告记录包间隔，不能据此推断遗失了多少原始内容。
+
 ## 怎样判断恢复质量
 
 **结构可读、能解码、与原片一致是三个不同问题。** MoonBit 检查边界、轨道、相邻依赖与关键帧。页面可逐段调用 WebCodecs 解码。对照实验另用 FFmpeg、ffprobe 和 libopus，按原始时间与编码载荷核对结果。恢复入口只接收实际存在的分片和空槽。
